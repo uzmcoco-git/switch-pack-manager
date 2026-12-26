@@ -1,5 +1,7 @@
 import os
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest import mock
@@ -76,6 +78,30 @@ class GuiSmoke(unittest.TestCase):
     @unittest.skipUnless(os.environ.get("DISPLAY") or os.environ.get("SWITCH_PACK_MANAGER_GUI_SMOKE"),
                          "No graphical display available")
     def test_four_tabs_in_real_tk(self):
+        # ttkbootstrap caches a process-wide Style. Destroying one Tk root and
+        # creating another in the same interpreter can reuse invalid layouts.
+        # A language change in the application restarts it, so test each locale
+        # in a fresh interpreter as well.
+        lang = os.environ.get("SWITCH_PACK_MANAGER_SMOKE_LANGUAGE")
+        labels_by_language = {
+            "en": ["Pack Builder", "Component Editor", "Manager", "Extra Config"],
+            "tr": ["Paket Oluşturucu", "Bileşen Düzenleyici", "Yönetici", "Ek Yapılandırma"],
+        }
+        if lang is None:
+            for locale in labels_by_language:
+                with self.subTest(language=locale):
+                    result = subprocess.run(
+                        [sys.executable, "-m", "unittest", "discover", "-s", "tests",
+                         "-p", "test_gui_smoke.py", "-k", "test_four_tabs_in_real_tk", "-v"],
+                        cwd=ROOT, env={**os.environ, "SWITCH_PACK_MANAGER_SMOKE_LANGUAGE": locale},
+                        capture_output=True, text=True, timeout=90,
+                    )
+                    output = result.stdout + result.stderr
+                    self.assertEqual(result.returncode, 0, output)
+                    self.assertIn("Ran 1 test", output)
+                    self.assertNotIn("skipped", output)
+            return
+        self.assertIn(lang, labels_by_language)
         import ttkbootstrap as ttk
         import switch_pack_manager
         from src.manager import PackManager
@@ -88,23 +114,19 @@ class GuiSmoke(unittest.TestCase):
                 mock.patch.object(switch_pack_manager, "load_token", return_value=""):
             try:
                 os.chdir(prepare_data(ROOT))
-                for lang, labels in (
-                    ("en",["Pack Builder","Component Editor","Manager","Extra Config"]),
-                    ("tr",["Paket Oluşturucu","Bileşen Düzenleyici","Yönetici","Ek Yapılandırma"]),
-                ):
-                    root=None
-                    try:
-                        write_json(Path.cwd()/"config.json",{"language":lang})
-                        root = ttk.Window(themename="darkly")
-                        app = switch_pack_manager.SwitchPackManagerGUI(root)
-                        root.update_idletasks()
-                        self.assertEqual([app.notebook.tab(t,"text") for t in app.notebook.tabs()],labels)
-                        self.assertEqual(len(app.components_data),35)
-                        self.assertTrue(all(x in app.presets_data for x in ("Minimal","Standard","Custom")))
-                        for button in (app.builder_build_pack_button, app.editor_save_changes_button,app.preview_install_btn,app.firmware_download_btn):
-                            self.assertTrue(button.cget("command"))
-                    finally:
-                        if root: root.destroy()
+                root = None
+                try:
+                    write_json(Path.cwd()/"config.json",{"language":lang})
+                    root = ttk.Window(themename="darkly")
+                    app = switch_pack_manager.SwitchPackManagerGUI(root)
+                    root.update_idletasks()
+                    self.assertEqual([app.notebook.tab(t,"text") for t in app.notebook.tabs()],labels_by_language[lang])
+                    self.assertEqual(len(app.components_data),35)
+                    self.assertTrue(all(x in app.presets_data for x in ("Minimal","Standard","Custom")))
+                    for button in (app.builder_build_pack_button, app.editor_save_changes_button,app.preview_install_btn,app.firmware_download_btn):
+                        self.assertTrue(button.cget("command"))
+                finally:
+                    if root: root.destroy()
             finally:
                 set_language("en")
                 os.chdir(previous)

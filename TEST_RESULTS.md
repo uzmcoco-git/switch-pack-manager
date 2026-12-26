@@ -15,9 +15,11 @@ v0.2.0 candidate, based on published v0.1.0 commit 0062e3d892559cdf28ad3465031eb
 | Builder download integration and cancellation before final ZIP | Passed |
 | GUI imports, language and stable widget bindings; firmware not selected as pack | Passed with mocked widgets |
 | Automated total | 63 passed; 1 actual Tk smoke test skipped (isolated display unavailable) |
-| v0.2.0 GitHub Actions / physical Linux and macOS GUI / real SD card | Pending |
+| Initial v0.2.0 GitHub Actions ([run 51941747200](https://github.com/uzmcoco-git/switch-pack-manager/actions/runs/51941747200)) | Ubuntu: 63 passed, 1 skipped; isolated Tk test failed creating a second root. macOS was cancelled before a runner was assigned. |
+| GUI test isolation fix / independent CI jobs | Rerun pending |
+| Physical Linux and macOS GUI / real SD card | Pending |
 
-No actual firmware, homebrew download, physical device or card was used. The virtual X display could not create its local socket on the isolated runner. The GUI smoke test explicitly checks both languages when a display is available. This remains a preview candidate, not a stable or physically verified release.
+No actual firmware, homebrew download, physical device or card was used. The virtual X display could not create its local socket on the local isolated runner. The GUI smoke test now checks both languages in independent Python processes to avoid reusing ttkbootstrap's cached style across Tk roots; CI jobs no longer cancel one another on failure. This remains a preview candidate, not a stable or physically verified release.
 
 ## Türkçe
 
@@ -34,6 +36,8 @@ Yayımlanan v0.1.0 commit'i 0062e3d892559cdf28ad3465031ebb277b10cf97 temelindeki
 | Paket oluşturucuda indirme entegrasyonu ve ZIP öncesi iptal | Başarılı |
 | GUI modülleri, dil ve güvenli buton bağlantıları; firmware paket olarak seçilmedi | Sanal bileşenlerle başarılı |
 | Otomatik test toplamı | 63 başarılı; 1 gerçek Tk duman testi atlandı (izole ekran kullanılamadı) |
-| v0.2.0 GitHub Actions / fiziksel Linux ve macOS GUI / gerçek SD kart | Bekliyor |
+| İlk v0.2.0 GitHub Actions ([çalıştırma 51941747200](https://github.com/uzmcoco-git/switch-pack-manager/actions/runs/51941747200)) | Ubuntu: 63 başarılı, 1 atlandı; izole Tk testi ikinci kök pencere oluştururken başarısız oldu. macOS çalıştırıcı atanmadan iptal edildi. |
+| GUI test izolasyonu düzeltmesi / bağımsız CI işleri | Yeniden test bekleniyor |
+| Fiziksel Linux ve macOS GUI / gerçek SD kart | Bekliyor |
 
-Gerçek firmware, homebrew indirmesi, fiziksel aygıt veya kart kullanılmadı. İzole ortamın sanal X ekranı yerel soket açamadı. Grafik ekran olduğunda GUI duman testi iki dili de açıkça denetler. Bu fiziksel olarak doğrulanmış veya kararlı bir sürüm değil, ön sürüm adayıdır.
+Gerçek firmware, homebrew indirmesi, fiziksel aygıt veya kart kullanılmadı. Yerel izole ortamın sanal X ekranı yerel soket açamadı. GUI duman testi artık ttkbootstrap önbelleğe alınmış temasını farklı Tk kök pencerelerinde yeniden kullanmamak için iki dili bağımsız Python süreçlerinde denetliyor; CI işlerinden biri başarısız olduğunda diğeri artık iptal olmuyor. Bu fiziksel olarak doğrulanmış veya kararlı bir sürüm değil, ön sürüm adayıdır.
