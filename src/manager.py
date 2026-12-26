@@ -308,8 +308,7 @@ class PackManager:
         try:
             store = self._store()
             names = ["atmosphere", "sept", "bootloader", "config", "switch", "exosphere.ini",
-                     "manifest.json", "trash.json", "HATS_VERSION.txt", "component_version.txt", "package-lock.json"]
-            names += [p.name for p in store.root.glob("HATS-*.txt") if p.is_file()]
+                     "manifest.json", "trash.json", "component_version.txt", "package-lock.json"]
             names = [n for n in names if card_path(store.root, n).exists()]
             if not names:
                 raise SafetyError("No managed homebrew/configuration files on the card.")

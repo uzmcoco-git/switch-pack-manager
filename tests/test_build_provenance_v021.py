@@ -153,11 +153,11 @@ class BuildProvenanceTests(unittest.TestCase):
 
 
 class MetadataSafetyTests(unittest.TestCase):
-    def test_legacy_and_new_metadata_cleanup_and_ownership(self):
+    def test_current_metadata_cleanup_and_ownership(self):
         with tempfile.TemporaryDirectory() as tmp:
-            self.assertIn("HATS_VERSION.txt", install_cleanup(tmp))
+            self.assertNotIn("HATS_VERSION.txt", install_cleanup(tmp))
             self.assertIn("component_version.txt", install_cleanup(tmp))
-            for name in ("component_version.txt","COMPONENT_VERSION.TXT","HATS_VERSION.txt","manifest.json"):
+            for name in ("component_version.txt","COMPONENT_VERSION.TXT","package-lock.json","manifest.json"):
                 with self.assertRaises(SafetyError):
                     component_files({"files":[name]})
 

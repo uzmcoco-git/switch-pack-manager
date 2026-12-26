@@ -111,14 +111,22 @@ class PackageLockTests(unittest.TestCase):
         card = c.root/"card"
         card.mkdir()
         (card/LOCK).write_text("legacy")
+        # Old report files are no longer managed, removed or taken into the automatic backup.
+        old_reports = [card/"HATS_VERSION.txt", card/"HATS-2025-01-01.txt"]
+        for report in old_reports:
+            report.write_text("existing user file")
         storage = c.root/"backup"
         plan = preview_install(card,pack,backup_storage=storage,require_mount=False)
         self.assertTrue(plan["can_install"])
         self.assertNotIn(LOCK,[row["path"] for row in plan["added"]])
         self.assertIn(LOCK,[row["path"] for row in plan["removed"]])
+        self.assertTrue(all(report.name not in [row["path"] for row in plan["removed"]] for report in old_reports))
         store = CardBackup(card,storage,require_mount=False)
         saved = store.install(pack)
         self.assertFalse((card/LOCK).exists())
+        for report in old_reports:
+            self.assertEqual(report.read_text(), "existing user file")
+            self.assertNotIn(report.name, store.metadata(saved)["paths"])
         store.restore(saved)
         self.assertEqual((card/LOCK).read_text(),"legacy")
         with self.assertRaises(SafetyError):

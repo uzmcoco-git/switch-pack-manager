@@ -19,7 +19,7 @@ MAX_ARCHIVE_BYTES = 16 * 1024**3
 MAX_MEMBERS = 100_000
 PROTECTED = {"nintendo", "emummc", ".hatskitpro-card-id"}
 CARD_MARKER = ".hatskitpro-card-id"
-RESERVED_PACK_METADATA = {"manifest.json", "trash.json", "hats_version.txt", "component_version.txt", "package-lock.json"}
+RESERVED_PACK_METADATA = {"manifest.json", "trash.json", "component_version.txt", "package-lock.json"}
 
 
 class SafetyError(ValueError):
@@ -529,8 +529,7 @@ class CardBackup:
 
 
 def install_cleanup(root):
-    return ["atmosphere", "sept", "manifest.json", "trash.json", "HATS_VERSION.txt", "component_version.txt", "package-lock.json"] + [
-        p.name for p in Path(root).glob("HATS-*.txt") if p.is_file() or p.is_symlink()]
+    return ["atmosphere", "sept", "manifest.json", "trash.json", "component_version.txt", "package-lock.json"]
 
 
 def component_files(component):

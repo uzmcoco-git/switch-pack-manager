@@ -3,7 +3,7 @@ from pathlib import Path
 import shutil
 import tempfile
 
-from src.safety import SafetyError, checked_tree, confined, relative_name, same_file, PROTECTED
+from src.safety import SafetyError, checked_tree, confined, relative_name, same_file, PROTECTED, RESERVED_PACK_METADATA
 
 ACTIONS = (
     "unzip_to_root", "unzip_to_path", "copy_file", "copy_file_to_auto_folder",
@@ -25,7 +25,7 @@ _OPTIONAL = {
     "find_and_rename": ("target_path",), "find_and_copy": ("target_path",),
     "unzip_subfolder_to_path": ("target_path",),
 }
-_RESERVED = set(PROTECTED) | {"manifest.json", "trash.json", "hats_version.txt", "component_version.txt", "package-lock.json"}
+_RESERVED = set(PROTECTED) | RESERVED_PACK_METADATA
 
 
 def _relative(value, *, root=False, pattern=False):

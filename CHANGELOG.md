@@ -6,11 +6,13 @@
 - Package locks record ordered component recipes, exact resolved release tags, asset fingerprints and final payload hash. Rebuilds verify those values before creating the ZIP; they do not guarantee byte-identical archive metadata or continued asset availability.
 - Optional component dependency, conflict and exact compatible-version rules are checked before download and against actual resolved versions before publication. No selection is silently changed.
 - Exercise rollback fault injection through a canonical path alias to cover macOS filesystem behavior.
+- Removed special backup and cleanup handling for obsolete HATS version reports. Existing unmanaged reports on cards are not automatically deleted.
 
 ### Türkçe
 - Paket kilitleri sıralı bileşen tariflerini, kesin sürüm etiketlerini, dosya parmak izlerini ve son içerik özetini kaydeder. Yeniden oluşturma ZIP'i oluşturmadan önce bunları doğrular; arşiv üst verilerinin birebir eşitliğini veya dosyaların sürekli erişilebilirliğini garanti etmez.
 - İsteğe bağlı bileşen bağımlılığı, çakışma ve kesin uyumlu sürüm kuralları indirme öncesi ve paket yayımlanmadan önce gerçek çözümlenmiş sürümlerle denetlenir. Hiçbir seçim sessizce değiştirilmez.
 - macOS dosya sistemi davranışını kapsamak için geri alma hata tetikleme testi standart yol takma adıyla denenir.
+- Eski HATS sürüm raporlarına özel yedekleme ve temizleme kaldırıldı. Kartlardaki yönetilmeyen mevcut raporlar otomatik silinmez.
 
 ## 0.2.1 — Pre-release / Ön sürüm
 
