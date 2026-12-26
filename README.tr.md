@@ -72,7 +72,7 @@ Eski yerel HATSKitPro kurulumunu taşımak için `components.json`, `presets.jso
 - Paket oluşturucu, düzenleyici ve yerel katalog ortak kategori sıralamasını kullanır. Kayıt, silme, sürüm kontrolü ve katalog güncellemeleri ilgisiz verileri korur; kaydedilmemiş değişikliklerde Kaydet / At / İptal sorulur.
 - Mevcut sürüm bilgisi ile başarıyla indirilen dosya kaydı ayrıdır. Doğrulanmış paket oluşturmada gerçek sürüm etiketleri (doğrulanmamış doğrudan URL'ler için bilinmiyor), dosya adları, boyut, SHA-256 ve doğrulama durumu yerel kataloğa ve kökteki `manifest.json` dosyasına kaydedilir.
 - Doğrulanmış ZIP ayrıca okunabilir paket ve bileşen sürüm raporu olan `component_version.txt` dosyasını içerir. Eski `HATS_VERSION.txt` yedekleme ve kurulum temizliğinde desteklenmeye devam eder.
-- Mevcut sekiz işleme adımı alanları ve pakete göre hedefleri doğrular; eksik zorunlu eşleşme veya hedef çakışması paket oluşturmayı durdurur. İsteğe bağlı `delete_file` eşleşmesinin bulunmaması sorun değildir.
+- On iki işleme adımı alanları ve pakete göre hedefleri doğrular; eksik zorunlu eşleşme veya hedef çakışması paket oluşturmayı durdurur. İsteğe bağlı `delete_file` eşleşmesinin bulunmaması sorun değildir. Dört yeni işlem yeni adla kopyalama, klasör kopyalama, taşıma ve arşiv dışlama sağlar.
 
 ### v0.2.0 yenilikleri
 
@@ -85,7 +85,13 @@ Eski yerel HATSKitPro kurulumunu taşımak için `components.json`, `presets.jso
 
 ### Dosya işleme adımları
 
-İşleme motoru `unzip_to_root`, `unzip_to_path`, `unzip_subfolder_to_path` (jokerli alt klasör seçimi dahil), `copy_file`, `copy_file_to_auto_folder`, `find_and_rename`, `find_and_copy` ve `delete_file` işlemlerini destekler. Yollar pakete göredir; mutlak yollar, dizin dışına çıkma, sembolik bağlantılar, çakışan arşiv adları ve aşırı büyük arşivler reddedilir.
+İşleme motoru `unzip_to_root`, `unzip_to_path`, `unzip_subfolder_to_path` (jokerli alt klasör seçimi dahil), `copy_file`, `copy_file_to_auto_folder`, `find_and_rename`, `find_and_copy`, `delete_file`, `copy_file_as`, `copy_folder`, `move_path` ve `exclude_files` işlemlerini destekler. Yollar pakete göredir; mutlak yollar, dizin dışına çıkma, sembolik bağlantılar, çakışan arşiv adları ve aşırı büyük arşivler reddedilir.
+
+- `copy_file_as`: indirilen dosya → `target_path` klasörü ve yeni `target_filename` dosya adı.
+- `copy_folder`: geçici paketteki `source_path` klasörü → tam hedef `target_path`; iç klasör yapısı korunur.
+- `move_path`: geçici paketteki dosya/klasör → tam yeni yol; mevcut hedef reddedilir.
+- `exclude_files`: `path` arşive göreli desendir. Adımın konumundan bağımsız olarak bu dosyanın tüm arşiv çıkarma/kopyalama adımlarından önce uygulanır; önceki dosyalardan gelen içeriği silmez.
+
 
 ### Kullanıcı verileri ve güvenlik
 

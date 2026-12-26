@@ -435,3 +435,10 @@ _TRANSLATIONS.update({
 })
 
 _TRANSLATIONS.update({"Review processing steps before building.": "Paket oluşturmadan önce işleme adımlarını gözden geçirin."})
+
+_TRANSLATIONS.update({
+    "Source Path:": "Kaynak Yol:",
+    "Paths refer to the temporary package. Target is the exact destination.": "Yollar geçici pakete göredir. Hedef tam varış yoludur.",
+    "Archive exclusion pattern:": "Arşiv dışlama deseni:",
+    "Applies to all extraction steps for this asset; e.g. docs/* or *.md.": "Bu dosyanın tüm çıkarma adımlarına uygulanır; ör. docs/* veya *.md.",
+})

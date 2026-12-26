@@ -72,7 +72,7 @@ To migrate an existing local HATSKitPro setup, keep a separate copy of `componen
 - Shared category ordering in the builder, editor and local catalog. Saving, deletion, version checks and catalog updates preserve unrelated data; unsaved edits prompt for Save / Discard / Cancel.
 - Separate available release information from successfully downloaded asset provenance. Validated builds record actual release tags (unknown for unattested direct URLs), asset filenames, sizes, SHA-256 and verification status in the local catalog and root `manifest.json`.
 - The validated ZIP also includes `component_version.txt` with the readable package and component version report. Legacy `HATS_VERSION.txt` remains supported by backup/install cleanup.
-- All eight existing processing actions validate fields and pack-relative targets; missing required matches or conflicting destinations stop the build. An absent optional `delete_file` match is harmless.
+- All twelve processing actions validate fields and pack-relative targets; missing required matches or conflicting destinations stop the build. An absent optional `delete_file` match is harmless. Four new actions support renaming on copy, folder copying, moving and archive exclusions.
 
 ### What is new in v0.2.0
 
@@ -85,7 +85,13 @@ To migrate an existing local HATSKitPro setup, keep a separate copy of `componen
 
 ### Asset processing steps
 
-The processing engine supports `unzip_to_root`, `unzip_to_path`, `unzip_subfolder_to_path` (including wildcard subfolder selection), `copy_file`, `copy_file_to_auto_folder`, `find_and_rename`, `find_and_copy` and `delete_file`. Paths are pack-relative; absolute paths, traversal, symbolic links, conflicting archive names and oversized archives are rejected.
+The processing engine supports `unzip_to_root`, `unzip_to_path`, `unzip_subfolder_to_path` (including wildcard subfolder selection), `copy_file`, `copy_file_to_auto_folder`, `find_and_rename`, `find_and_copy`, `delete_file`, `copy_file_as`, `copy_folder`, `move_path` and `exclude_files`. Paths are pack-relative; absolute paths, traversal, symbolic links, conflicting archive names and oversized archives are rejected.
+
+- `copy_file_as`: downloaded asset → `target_path` directory and `target_filename` new filename.
+- `copy_folder`: existing staged `source_path` folder → exact destination `target_path`, retaining its internal tree.
+- `move_path`: existing staged file/folder → exact new path; an existing destination is refused.
+- `exclude_files`: `path` is an archive-relative glob. It applies before all extraction/copy-from-archive steps of that asset, regardless of step position, and does not delete files from earlier assets.
+
 
 ### User data and security
 

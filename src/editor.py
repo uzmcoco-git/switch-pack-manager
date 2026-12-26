@@ -1445,7 +1445,7 @@ class ComponentEditor:
                 ttk.Label(fields_frame, text=tr("Target: e.g., 'themes/' or leave empty for root"),
                          font=('TkDefaultFont', 8), foreground='gray').pack(pady=(0, 5), anchor=W)
 
-            elif action in ['copy_file', 'copy_file_to_auto_folder', 'find_and_copy', 'find_and_rename']:
+            elif action in ['copy_file', 'copy_file_to_auto_folder', 'find_and_copy', 'find_and_rename', 'copy_file_as']:
                 if action in ['find_and_rename', 'find_and_copy']:
                     ttk.Label(fields_frame, text=tr("Source File Pattern:"), font=('TkDefaultFont', 9)).pack(pady=5, anchor=W)
                     pattern_entry = ttk.Entry(fields_frame, width=50)
@@ -1468,7 +1468,7 @@ class ComponentEditor:
                     ttk.Label(fields_frame, text=tr("Example: switch/ creates switch/FilenameWithoutExt/Filename.ext"),
                              font=('TkDefaultFont', 8), foreground='gray').pack(pady=(0, 5), anchor=W)
 
-                if action == 'find_and_rename':
+                if action in ('find_and_rename', 'copy_file_as'):
                     ttk.Label(fields_frame, text=tr("Target Filename:"), font=('TkDefaultFont', 9)).pack(pady=5, anchor=W)
                     filename_entry = ttk.Entry(fields_frame, width=50)
                     filename_entry.pack(pady=5, fill=X)
@@ -1476,13 +1476,27 @@ class ComponentEditor:
                     if step_to_edit and 'target_filename' in step_to_edit:
                         filename_entry.insert(0, step_to_edit['target_filename'])
 
-            elif action == 'delete_file':
-                ttk.Label(fields_frame, text=tr("Path to Delete:"), font=('TkDefaultFont', 9)).pack(pady=5, anchor=W)
+            elif action in ('copy_folder', 'move_path'):
+                for field, label in (("source_path", "Source Path:"), ("target_path", "Target Path:")):
+                    ttk.Label(fields_frame, text=tr(label), font=('TkDefaultFont', 9)).pack(pady=5, anchor=W)
+                    entry = ttk.Entry(fields_frame, width=50)
+                    entry.pack(pady=5, fill=X)
+                    field_widgets[field] = entry
+                    if step_to_edit and field in step_to_edit:
+                        entry.insert(0, step_to_edit[field])
+                ttk.Label(fields_frame, text=tr("Paths refer to the temporary package. Target is the exact destination."),
+                          wraplength=430).pack(anchor=W, pady=5)
+
+            elif action in ('delete_file', 'exclude_files'):
+                ttk.Label(fields_frame, text=tr("Archive exclusion pattern:" if action == 'exclude_files' else "Path to Delete:"), font=('TkDefaultFont', 9)).pack(pady=5, anchor=W)
                 path_entry = ttk.Entry(fields_frame, width=50)
                 path_entry.pack(pady=5, fill=X)
                 field_widgets['path'] = path_entry
                 if step_to_edit and 'path' in step_to_edit:
                     path_entry.insert(0, step_to_edit['path'])
+                if action == 'exclude_files':
+                    ttk.Label(fields_frame, text=tr("Applies to all extraction steps for this asset; e.g. docs/* or *.md."),
+                              wraplength=430).pack(anchor=W, pady=5)
 
         action_combo.bind('<<ComboboxSelected>>', update_fields)
         update_fields()

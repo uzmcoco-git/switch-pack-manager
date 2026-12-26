@@ -106,7 +106,8 @@ class GuiSmoke(unittest.TestCase):
         import switch_pack_manager
         from src.manager import PackManager
         from src.safety import write_json
-        from src.i18n import set_language
+        from src.i18n import set_language, tr
+        from src.processing import ACTIONS
         previous = Path.cwd()
         with tempfile.TemporaryDirectory() as temp, mock.patch.dict(os.environ, {"SWITCH_PACK_MANAGER_DATA_DIR":temp}), \
                 mock.patch.object(PackManager, "check_latest_release"), \
@@ -125,6 +126,27 @@ class GuiSmoke(unittest.TestCase):
                     self.assertTrue(all(x in app.presets_data for x in ("Minimal","Standard","Custom")))
                     for button in (app.builder_build_pack_button, app.editor_save_changes_button,app.preview_install_btn,app.firmware_download_btn):
                         self.assertTrue(button.cget("command"))
+                    before = set(root.winfo_children())
+                    app.editor._show_step_dialog()
+                    root.update_idletasks()
+                    dialogs = [w for w in root.winfo_children() if w not in before and isinstance(w, tk.Toplevel)]
+                    self.assertEqual(len(dialogs), 1)
+                    dialog = dialogs[0]
+                    def descendants(widget):
+                        for child in widget.winfo_children():
+                            yield child
+                            yield from descendants(child)
+                    combos = [w for w in descendants(dialog) if w.winfo_class() == "TCombobox"]
+                    self.assertEqual(len(combos), 1)
+                    self.assertEqual(tuple(combos[0]["values"]), ACTIONS)
+                    for action, label in (("copy_file_as", "Target Filename:"), ("copy_folder", "Source Path:"),
+                                          ("move_path", "Source Path:"), ("exclude_files", "Archive exclusion pattern:")):
+                        combos[0].set(action)
+                        combos[0].event_generate("<<ComboboxSelected>>")
+                        root.update_idletasks()
+                        labels = [w.cget("text") for w in descendants(dialog) if w.winfo_class() == "TLabel"]
+                        self.assertIn(tr(label), labels)
+                    dialog.destroy()
                 finally:
                     if root: root.destroy()
             finally:

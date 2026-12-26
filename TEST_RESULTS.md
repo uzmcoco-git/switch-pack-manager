@@ -3,14 +3,14 @@
 ## v0.2.1 candidate / adayı
 
 ### English
-- Local Linux Python test suite: 91 passed, 1 actual Tk smoke test skipped (no display).
-- Includes catalog ordering and atomic-save preservation, read-only release scanning, actual asset provenance and verified ZIP/manifest, and processing-path/conflict regression tests.
+- Local Linux Python test suite: 96 passed, 1 actual Tk smoke test skipped (no display).
+- Includes catalog ordering and atomic-save preservation, read-only release scanning, actual asset provenance and verified ZIP/manifest, and processing-path/conflict regression tests for all twelve actions.
 - No real third-party assets or firmware downloaded, no physical SD card used. Candidate CI and physical Linux/macOS tests pending.
 - The published v0.2.0 [candidate CI](https://github.com/uzmcoco-git/switch-pack-manager/actions/runs/51942681209) passed Ubuntu and both language GUI smoke tests; macOS was cancelled before a runner was assigned.
 
 ### Türkçe
-- Yerel Linux Python testleri: 91 başarılı, 1 gerçek Tk duman testi atlandı (ekran yok).
-- Katalog sıralaması ve atomik kaydetme koruması, salt okunur sürüm taraması, gerçek dosya kaynak bilgisi ile doğrulanmış ZIP/manifest, işleme yolu ve çakışma regresyon testlerini içerir.
+- Yerel Linux Python testleri: 96 başarılı, 1 gerçek Tk duman testi atlandı (ekran yok).
+- Katalog sıralaması ve atomik kaydetme koruması, salt okunur sürüm taraması, gerçek dosya kaynak bilgisi ile doğrulanmış ZIP/manifest, on iki işlemin yol ve çakışma regresyon testlerini içerir.
 - Gerçek üçüncü taraf dosyası veya firmware indirilmedi, fiziksel SD kart kullanılmadı. Aday CI ve fiziksel Linux/macOS testleri bekleniyor.
 - Yayımlanan v0.2.0 [aday CI](https://github.com/uzmcoco-git/switch-pack-manager/actions/runs/51942681209) Ubuntu ve iki dilde GUI duman testlerini geçti; macOS çalıştırıcı atanmadan iptal edildi.
 

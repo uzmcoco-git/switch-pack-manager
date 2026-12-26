@@ -6,13 +6,13 @@
 - Read-only release/asset scanning and explicit asset selection; stale scan results discarded.
 - Canonical category order, validated transactional catalog edits and unsaved-form protection.
 - Actual asset and payload provenance in the validated ZIP and local catalog; `component_version.txt` replaces the old report name without losing legacy backup support.
-- Validated processing steps, deterministic matching and conflicting-target prevention across the eight existing actions.
+- Validated processing steps, deterministic matching and conflicting-target prevention across twelve actions; added `copy_file_as`, `copy_folder`, `move_path` and `exclude_files`.
 
 ### Türkçe
 - Salt okunur sürüm/dosya taraması ve açık dosya seçimi; eski tarama sonuçları kullanılmaz.
 - Ortak kategori sırası, doğrulamalı işlemsel katalog düzenleme ve kaydedilmemiş form koruması.
 - Doğrulanmış ZIP ve yerel katalogda gerçek dosya/paket kaynak bilgisi; `component_version.txt` eski rapor adının yerini alır, eski yedek desteği korunur.
-- Mevcut sekiz işlem adımında doğrulama, belirli eşleşme ve hedef çakışmalarını engelleme.
+- On iki işlem adımında doğrulama, belirli eşleşme ve hedef çakışmalarını engelleme; `copy_file_as`, `copy_folder`, `move_path` ve `exclude_files` eklendi.
 
 ## 0.2.0 — Pre-release / Ön sürüm
 
