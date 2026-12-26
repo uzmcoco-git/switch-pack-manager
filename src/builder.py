@@ -6,6 +6,7 @@ HATSKit Pro v2.0.2
 
 import ttkbootstrap as ttk
 import threading
+import copy
 import os
 import urllib.request
 import urllib.error
@@ -21,10 +22,12 @@ import datetime
 import hashlib
 import fnmatch
 import re
-from src.safety import SafetyError, relative_name, confined, pack_target, extract_zip, extract_7z, zip_entries, checked_tree, write_json
+from src.safety import SafetyError, relative_name, confined, pack_target, extract_zip, extract_7z, zip_entries, checked_tree, write_json, load_json, RESERVED_PACK_METADATA
 from src.network import open_https, checked_url
 from src.downloads import download_file, DownloadError, DownloadCancelled
 from src.i18n import tr
+from src.catalog import ordered_catalog, category_key
+import copy
 from src.operations import OperationHistory
 
 
@@ -151,7 +154,7 @@ class PackBuilder:
         version_entry.focus()
 
         # Info about current version
-        fetched_version = comp_data.get('asset_info', {}).get('version', 'N/A')
+        fetched_version = self._available_version(comp_data)
         if fetched_version != 'N/A':
             ttk.Label(info_frame, text=tr(f"Latest fetched version: {fetched_version}"),
                       font=('TkDefaultFont', 8), bootstyle="secondary").pack(pady=(5, 0))
@@ -187,16 +190,65 @@ class PackBuilder:
 
         self.gui.center_window(dialog)
 
-    def compute_content_hash(self, selected_components):
-        """
-        Compute a content hash based on selected components and their versions.
-        This provides a unique identifier for the pack contents.
-        """
-        hasher = hashlib.sha1()
-        for comp_id in sorted(selected_components.keys()):
-            version = selected_components[comp_id].get('asset_info', {}).get('version', 'N/A')
-            hasher.update(f"{comp_id}:{version}".encode('utf-8'))
-        return hasher.hexdigest()[:7]
+    @staticmethod
+    def compute_content_hash(components, staging_dir, check_cancel=lambda: None):
+        """Hash actual final payload and asset provenance, not mutable catalog tags."""
+        payload = []
+        for path in sorted(checked_tree(staging_dir)):
+            check_cancel()
+            name = path.relative_to(staging_dir).as_posix()
+            if name.split("/")[0].casefold() in RESERVED_PACK_METADATA:
+                raise SafetyError(f"Payload contains reserved manager metadata: {name}")
+            digest = hashlib.sha256()
+            with path.open("rb") as stream:
+                for block in iter(lambda: stream.read(1024 * 1024), b""):
+                    check_cancel()
+                    digest.update(block)
+            payload.append(dict(path=name, size=path.stat().st_size, sha256=digest.hexdigest()))
+        provenance = {cid: {"version": entry["version"],
+                            "assets": [{k: asset[k] for k in ("filename", "size", "sha256")}
+                                       for asset in entry["assets"]]}
+                      for cid, entry in components.items()}
+        data = json.dumps({"schema": 1, "components": provenance, "payload": payload},
+                          sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+        return hashlib.sha256(data).hexdigest(), payload
+
+    @staticmethod
+    def _available_version(component):
+        if component.get("source_type") == "direct_url":
+            return "N/A"
+        info = component.get("asset_info", {})
+        return info.get("available_version") or info.get("version") or "N/A"
+
+    @staticmethod
+    def _definition(component):
+        return {k: v for k, v in component.items() if k != "asset_info"}
+
+    def persist_download_metadata(self, snapshot, components, catalog_path=None):
+        """Merge only successful build metadata on the UI thread; fail on conflicts."""
+        path = Path(catalog_path or "components.json")
+        disk = load_json(path)
+        if not isinstance(disk, dict):
+            raise SafetyError("Component catalog is missing or invalid.")
+        current = self.gui.components_data
+        # Do not overwrite external edits or silently save unrelated unsaved GUI edits.
+        if current != disk:
+            raise SafetyError("Catalog changed on disk or has unsaved edits. Reload before saving build metadata.")
+        merged = copy.deepcopy(disk)
+        for cid, entry in components.items():
+            if cid not in snapshot or cid not in disk or self._definition(snapshot[cid]) != self._definition(disk[cid]):
+                raise SafetyError(f"Component definition changed during build: {cid}")
+            info = merged[cid].setdefault("asset_info", {})
+            if not isinstance(info, dict):
+                raise SafetyError("Invalid component asset metadata.")
+            info["last_download"] = {"version": entry["version"], "assets": copy.deepcopy(entry["assets"])}
+            # Actual resolved version, not requested or inferred URL version.
+            info["version"] = entry["version"] if entry["version"] is not None else "N/A"
+        if load_json(path) != disk:
+            raise SafetyError("Catalog changed during metadata save.")
+        merged = ordered_catalog(merged)
+        write_json(path, merged)
+        self.gui.components_data = merged
 
     def extract_firmware_version_from_body(self, release_body):
         """
@@ -297,7 +349,7 @@ class PackBuilder:
         categories = set(comp.get('category', 'Unknown') for comp in components.values())
         
         # Update category filter
-        self.gui.builder_category_filter['values'] = ['All Categories'] + sorted(list(categories))
+        self.gui.builder_category_filter['values'] = ['All Categories'] + sorted(categories, key=category_key)
         self.gui.builder_category_filter.set('All Categories')
         
         # Now, populate the list using the filter logic
@@ -316,7 +368,7 @@ class PackBuilder:
         for item in self.gui.builder_list.get_children():
             self.gui.builder_list.delete(item)
 
-        for comp_id, comp_data in sorted(self.gui.components_data.items(), key=lambda x: x[1]['name']):
+        for comp_id, comp_data in ordered_catalog(self.gui.components_data).items():
             name = comp_data['name'].lower()
             category = comp_data['category']
 
@@ -375,7 +427,7 @@ class PackBuilder:
             manual_version = self.gui.manual_versions.get(comp_id, "")
 
             # Priority 2: Use fetched version from asset_info if available
-            fetched_version = comp.get('asset_info', {}).get('version', 'N/A')
+            fetched_version = self._available_version(comp)
 
             # Determine which version to use
             if manual_version:
@@ -387,15 +439,9 @@ class PackBuilder:
             if version == 'N/A' and comp_id in last_build_components:
                 version = last_build_components[comp_id].get('version', 'N/A')
 
-            # Priority 4: If still no version and it's a direct_url, try to extract from URL for preview
-            if version == 'N/A' and comp.get('source_type') == 'direct_url':
-                url = comp.get('repo', '')
-                if url:
-                    version_match = re.search(r'/([vV]?\d+(?:\.\d+)*(?:\.\d+)?)/', url)
-                    if version_match:
-                        version = version_match.group(1)
-                        if not manual_version:
-                            fetched_version = version  # Update fetched_version for comparison
+            # Direct URLs do not attest to a release tag, even if the path looks versioned.
+            if comp.get("source_type") == "direct_url":
+                version = fetched_version = "N/A"
 
             # Determine component name and check if it's new/updated
             display_name = comp.get('name', comp_id)
@@ -515,7 +561,7 @@ class PackBuilder:
         # Populate
         for comp_id in selected:
             comp = self.gui.components_data.get(comp_id, {})
-            version = comp.get('asset_info', {}).get('version', 'N/A')
+            version = self._available_version(comp)
             desc = comp.get('description', 'No description')
             if isinstance(desc, dict):
                 desc = desc.get('descriptions', {}).get('en', 'No description')
@@ -597,9 +643,11 @@ class PackBuilder:
                                command=progress_window.destroy, bootstyle="primary")
         close_btn.pack(pady=10)
 
+        snapshot = copy.deepcopy(self.gui.components_data)
+        manual_versions = dict(self.gui.manual_versions)
         def run_fetch_worker():
             try:
-                self._worker_fetch_versions(progress_window, log_text, progress, close_btn, selected)
+                self._worker_fetch_versions(progress_window, log_text, progress, close_btn, selected, snapshot, manual_versions)
             except Exception as e:
                 error_msg = f"Version fetch failed unexpectedly:\n{e}"
                 self.gui.post_ui(100, lambda: [
@@ -613,7 +661,7 @@ class PackBuilder:
         thread = threading.Thread(target=run_fetch_worker, daemon=True)
         thread.start()
 
-    def _worker_fetch_versions(self, window, log_widget, progress_bar, close_button, selected_ids):
+    def _worker_fetch_versions(self, window, log_widget, progress_bar, close_button, selected_ids, snapshot, manual_versions):
         """Worker thread to fetch versions from GitHub API for selected components."""
         def log(message):
             def render():
@@ -625,6 +673,7 @@ class PackBuilder:
                 log_widget.config(state='disabled')
             self.gui.post_ui(0, render)
 
+        updates = {}
         updated_count = 0
         failed_count = 0
 
@@ -635,12 +684,12 @@ class PackBuilder:
         manual_version_components = []
 
         for cid in selected_ids:
-            cdata = self.gui.components_data.get(cid)
+            cdata = snapshot.get(cid)
             if not cdata:
                 continue
 
             # Skip components with manual versions
-            if cid in self.gui.manual_versions:
+            if cid in manual_versions:
                 manual_version_components.append((cid, cdata))
                 continue
 
@@ -656,78 +705,43 @@ class PackBuilder:
         if len(manual_version_components) > 0:
             log(f"Skipped {len(manual_version_components)} components with manual versions set:")
             for cid, cdata in manual_version_components:
-                manual_ver = self.gui.manual_versions.get(cid, "")
+                manual_ver = manual_versions.get(cid, "")
                 log(f"  - {cdata.get('name', cid)}: {manual_ver} (manual)")
 
         log(f"\nFound {len(components_to_check)} GitHub components to fetch...")
 
-        # Process direct URL components to extract versions from URLs
-        if len(direct_url_components) > 0:
-            log(f"\nProcessing {len(direct_url_components)} direct URL components...")
-            for cid, cdata in direct_url_components:
-                url = cdata.get('repo', '')
-                log(f"Checking: {cdata.get('name', cid)}")
-
-                if url:
-                    # Extract version from URL (e.g., /658/DBI.nro -> 658, /v1.2.3/file.zip -> v1.2.3)
-                    version_match = re.search(r'/([vV]?\d+(?:\.\d+)*(?:\.\d+)?)/', url)
-                    if version_match:
-                        extracted_version = version_match.group(1)
-                        log(f"  -> Extracted version from URL: {extracted_version}")
-
-                        # Store the version in asset_info
-                        if 'asset_info' not in self.gui.components_data[cid]:
-                            self.gui.components_data[cid]['asset_info'] = {}
-                        self.gui.components_data[cid]['asset_info']['version'] = extracted_version
-                        updated_count += 1
-                    else:
-                        # No version in URL (e.g., branch archives like /master.zip) - this is OK
-                        log(f"  -> No version info in URL (will use latest)")
-                        # Set version to 'N/A' or keep existing if not a failure
-                        if 'asset_info' not in self.gui.components_data[cid]:
-                            self.gui.components_data[cid]['asset_info'] = {}
-                        if self.gui.components_data[cid]['asset_info'].get('version') != 'N/A':
-                            self.gui.components_data[cid]['asset_info']['version'] = 'N/A'
-                else:
-                    log(f"  -> No URL found for component")
-                    failed_count += 1
+        # Direct URLs have no independently resolved release tag.
+        for cid, cdata in direct_url_components:
+            log(f"  {cdata.get('name', cid)}: direct URL; release version unknown.")
 
         if len(other_skipped_components) > 0:
             log(f"\nSkipped {len(other_skipped_components)} other non-GitHub components")
 
         for comp_id, comp_data in components_to_check:
             repo = comp_data['repo']
-            # Fetch the list of releases. The first one is always the newest.
-            api_url = f"https://api.github.com/repos/{repo}/releases?per_page=5"
+            api_url = f"https://api.github.com/repos/{repo}/releases/latest"
             log(f"Checking: {comp_data['name']} ({repo})")
-
             try:
                 req = self._github_api_request(api_url)
                 with open_https(req, timeout=10) as response:
-                    if response.status == 200:
-                        releases = json.loads(response.read().decode())
-                        if releases:
-                            latest_release = releases[0]
-                            latest_version = latest_release.get('tag_name')
-
-                            if latest_version:
-                                log(f"  -> Found latest version: {latest_version}")
-                                # Create asset_info dict if it doesn't exist
-                                if 'asset_info' not in self.gui.components_data[comp_id]:
-                                    self.gui.components_data[comp_id]['asset_info'] = {}
-                                self.gui.components_data[comp_id]['asset_info']['version'] = latest_version
-                                updated_count += 1
-                            else:
-                                log(f"  -> No version tag found in the latest release.")
-                                failed_count += 1
-                        else:
-                            log(f"  -> No releases found for repository.")
-                            failed_count += 1
-                    else:
-                        log(f"  -> FAILED: HTTP {response.status}")
-                        failed_count += 1
-            except Exception as e:
-                log(f"  -> ERROR: {e}")
+                    raw = response.read(2 * 1024 * 1024 + 1)
+                    if len(raw) > 2 * 1024 * 1024:
+                        raise SafetyError("Release metadata exceeds the safety limit.")
+                    release = json.loads(raw.decode())
+                tag = release.get("tag_name") if isinstance(release, dict) else None
+                published = release.get("published_at") if isinstance(release, dict) else None
+                if not isinstance(tag, str) or not tag or len(tag) > 256 or any(ord(c) < 32 for c in tag):
+                    raise SafetyError("Missing or invalid release tag.")
+                if release.get("draft") or release.get("prerelease"):
+                    raise SafetyError("Expected a published stable release.")
+                updates[comp_id] = (tag, published if isinstance(published, str) else "")
+                updated_count += 1
+                log(f"  -> Found latest version: {tag}")
+            except urllib.error.HTTPError as e:
+                log(f"  -> GitHub HTTP {e.code}")
+                failed_count += 1
+            except Exception:
+                log("  -> Could not verify latest release metadata.")
                 failed_count += 1
 
         total_skipped = len(other_skipped_components) + len(manual_version_components)
@@ -747,17 +761,32 @@ class PackBuilder:
         if total_skipped > 0:
             summary += f"\nSkipped: {total_skipped} (other components)"
 
-        # Save components.json if versions were updated
-        if updated_count > 0:
-            self.gui.save_components_file()
+        def finish():
+            progress_bar.stop()
+            if self.fetch_button:
+                self.fetch_button.config(state=NORMAL)
+            close_button.config(state=NORMAL)
+            candidate = copy.deepcopy(self.gui.components_data)
+            applied = 0
+            for cid, value in updates.items():
+                current = candidate.get(cid)
+                original = snapshot.get(cid)
+                if current is not None and original is not None and (
+                        current.get("repo"), current.get("source_type")) == (
+                        original.get("repo"), original.get("source_type")):
+                    # Available and successfully downloaded versions are distinct.
+                    info = current.setdefault("asset_info", {})
+                    info["available_version"], info["available_published"] = value
+                    applied += 1
+            if applied and not self.gui.save_components_file(candidate):
+                self.gui.show_custom_info("Fetch Failed", "Version updates were not saved.", parent=window)
+                return
+            self.update_builder_preview()
+            self.gui.show_custom_info("Fetch Complete",
+                f"Finished checking versions.\nUpdated: {applied}\nFailed: {failed_count}\nSkipped: {total_skipped + len(updates) - applied}",
+                parent=window, height=230)
 
-        self.gui.post_ui(100, lambda: [
-            progress_bar.stop(),
-            self.fetch_button.config(state=NORMAL) if self.fetch_button else None,
-            close_button.config(state=NORMAL),
-            self.update_builder_preview(), # Update the preview to show new versions
-            self.gui.show_custom_info("Fetch Complete", summary, parent=window, height=230)
-        ])
+        self.gui.post_ui(100, finish)
 
     def show_build_progress(self, selected, output_file, build_comment="", preset_name=None):
         """Show build progress window"""
@@ -806,7 +835,11 @@ class PackBuilder:
         self._build_busy = True
         progress_window.protocol("WM_DELETE_WINDOW", request_cancel)
 
+        component_snapshot = copy.deepcopy(self.gui.components_data)
+        manual_snapshot = copy.deepcopy(self.gui.manual_versions)
+
         def finish_ui():
+            self._build_busy = False
             if progress_window.winfo_exists():
                 cancel_btn.config(state=DISABLED)
                 close_btn.config(state=NORMAL)
@@ -823,7 +856,8 @@ class PackBuilder:
             try:
                 self._worker_build_pack(selected, output_file, progress_window, log_text, progress, close_btn,
                                         build_comment, preset_name, cancel_event=cancel_event,
-                                        committed=committed, commit_lock=commit_lock)
+                                        committed=committed, commit_lock=commit_lock,
+                                        component_snapshot=component_snapshot, manual_snapshot=manual_snapshot)
                 record("success", len(selected)) if committed.is_set() else record("failed")
             except DownloadCancelled:
                 record("cancelled")
@@ -837,7 +871,6 @@ class PackBuilder:
                     "Build failed", error, parent=progress_window, height=260))
             finally:
                 finished.set()
-                self._build_busy = False
                 self.gui.post_ui(0, finish_ui)
         thread = threading.Thread(target=run_worker, daemon=False)
         thread.start()
@@ -849,7 +882,10 @@ class PackBuilder:
 
     def _worker_build_pack(self, selected_ids, output_file, window, log_widget, progress_bar, close_button,
                            build_comment="", preset_name=None, *, cancel_event=None,
-                           committed=None, commit_lock=None):
+                           committed=None, commit_lock=None, component_snapshot=None,
+                           manual_snapshot=None):
+        component_snapshot = copy.deepcopy(self.gui.components_data) if component_snapshot is None else component_snapshot
+        manual_snapshot = copy.deepcopy(self.gui.manual_versions) if manual_snapshot is None else manual_snapshot
         """Worker thread to build the HATS pack."""
         def check_cancel():
             self._check_build_cancel(cancel_event)
@@ -871,14 +907,12 @@ class PackBuilder:
         current_step = 0
         any_component_failed = False # Flag to track if any component fails
 
-        # Check if we should inherit firmware info from last build
-        last_build_fw = self.gui.last_build_data.get('supported_firmware', 'N/A')
 
         manifest = {
             "pack_name": Path(output_file).name,
             "build_date": datetime.datetime.now(datetime.timezone.utc).isoformat(),
             "builder_version": self.gui.VERSION,
-            "supported_firmware": last_build_fw,  # Inherit from last build initially
+            "supported_firmware": "N/A",
             "content_hash": "pending",            # Will be computed after downloads
             "preset": preset_name or "",
             "components": {}
@@ -894,20 +928,20 @@ class PackBuilder:
 
             for comp_id in selected_ids:
                 check_cancel()
-                comp_data = self.gui.components_data.get(comp_id)
+                comp_data = component_snapshot.get(comp_id)
                 if not comp_data:
                     log(f"❌ ERROR: Component '{comp_id}' not found in definitions. Skipping.")
                     any_component_failed = True
                     break
 
                 # Check for manual version first, otherwise use fetched version
-                manual_version = self.gui.manual_versions.get(comp_id, "")
-                if manual_version:
+                manual_version = manual_snapshot.get(comp_id, "")
+                if manual_version and comp_data.get("source_type") != "direct_url":
                     version_to_build = manual_version
                     log(f"\n▶ Processing: {comp_data['name']} ({version_to_build}) [MANUAL]")
                 else:
-                    version_to_build = comp_data.get('asset_info', {}).get('version', 'N/A')
-                    log(f"\n▶ Processing: {comp_data['name']} ({version_to_build})")
+                    version_to_build = None
+                    log(f"\n▶ Processing: {comp_data['name']} (Latest)")
 
                 # Get asset configurations (handles both single and multiple assets)
                 asset_configs = self._get_asset_configs(comp_data)
@@ -919,6 +953,7 @@ class PackBuilder:
 
                 all_component_files = []
                 component_failed = False
+                resolution, assets = {}, []
 
                 # Process each asset (may be one or multiple)
                 for idx, asset_config in enumerate(asset_configs, 1):
@@ -937,7 +972,8 @@ class PackBuilder:
                     try:
                         asset_path = self._download_asset(
                             comp_data, Path(temp_dir), log, pattern=asset_pattern,
-                            version=version_to_build, cancel=cancel_event, progress=asset_progress)
+                            version=version_to_build, cancel=cancel_event, progress=asset_progress,
+                            resolution=resolution, provenance=assets)
                         check_cancel()
                         if not asset_path:
                             log(f"  ❌ FAILED to download '{asset_pattern}'. Skipping this asset.")
@@ -980,10 +1016,14 @@ class PackBuilder:
                     break
                 all_component_files.extend(extra_files)
 
+                if len(assets) != len(asset_configs):
+                    raise SafetyError("Download provenance is incomplete.")
+                actual_version = resolution.get("tag")
                 # Add to manifest
                 manifest['components'][comp_id] = {
                     "name": comp_data['name'],
-                    "version": version_to_build,
+                    "version": actual_version,
+                    "assets": assets,
                     "category": comp_data.get('category', 'Unknown'),
                     "repo": self._public_source(comp_data),
                     "files": [p.relative_to(staging_dir).as_posix() for p in dict.fromkeys(all_component_files) if p.is_file() and not p.is_symlink()]
@@ -992,7 +1032,7 @@ class PackBuilder:
                 # 3. If this is Atmosphere, fetch firmware support info
                 if comp_id == "atmosphere":
                     log(f"\n▶ Scanning Atmosphere release for firmware support info...")
-                    firmware_ver, _ = self.get_atmosphere_firmware_info(version_to_build, log)
+                    firmware_ver = self.extract_firmware_version_from_body(resolution.get("body", "")) or "N/A"
                     check_cancel()
                     manifest['supported_firmware'] = firmware_ver
 
@@ -1012,8 +1052,10 @@ class PackBuilder:
 
             # --- Compute content hash AFTER all downloads are complete ---
             log("\n▶ Computing content hash from downloaded versions...")
-            selected_components = {comp_id: self.gui.components_data[comp_id] for comp_id in selected_ids if comp_id in self.gui.components_data}
-            content_hash = self.compute_content_hash(selected_components)
+            full_hash, payload = self.compute_content_hash(manifest["components"], staging_dir, check_cancel)
+            content_hash = full_hash[:12]
+            manifest["content_sha256"] = full_hash
+            manifest["payload"] = payload
             check_cancel()
             manifest['content_hash'] = content_hash
             log(f"  ✅ Content hash: {content_hash}")
@@ -1058,7 +1100,7 @@ class PackBuilder:
             try:
                 # --- Generate the single metadata .txt file ---
                 # Use fixed filename so only one version file exists (no accumulation)
-                metadata_path = staging_dir / "HATS_VERSION.txt"
+                metadata_path = staging_dir / "component_version.txt"
                 log(f"▶ Generating {metadata_path.name}...")
                 last_build_components = self.gui.last_build_data.get('components', {})
 
@@ -1074,7 +1116,7 @@ class PackBuilder:
 
                     # Add content hash if available
                     if manifest.get('content_hash') and manifest['content_hash'] != "N/A":
-                        f.write(f"**Content Hash:** {manifest['content_hash']}  \n")
+                        f.write(f"**Content SHA-256:** {manifest['content_sha256']}  \n")
 
                     # Add supported firmware info
                     supported_fw = manifest.get('supported_firmware', 'N/A')
@@ -1093,10 +1135,10 @@ class PackBuilder:
                         last_comp = last_build_components.get(comp_id)
                         if not last_comp:
                             # New component (not in last build)
-                            new_components.append(f"- **{comp_data['name']}** ({comp_data['version']})")
+                            new_components.append(f"- **{comp_data['name']}** ({comp_data['version'] or 'Unknown'})")
                         elif last_comp.get('version') != comp_data['version']:
                             # Version changed
-                            version_changes.append(f"- **{comp_data['name']}:** {last_comp.get('version')} → **{comp_data['version']}**")
+                            version_changes.append(f"- **{comp_data['name']}:** {last_comp.get('version')} → **{comp_data['version'] or 'Unknown'}**")
 
                     # Check for removed components (in last build but not in new)
                     for comp_id, last_comp in last_build_components.items():
@@ -1140,15 +1182,18 @@ class PackBuilder:
                             components_by_category[category] = []
                         components_by_category[category].append(comp_data)
 
-                    for category, components in sorted(components_by_category.items()):
+                    for category, components in sorted(components_by_category.items(), key=lambda item: category_key(item[0])):
                         f.write(f"\n### {category.upper()}\n")
-                        for comp in sorted(components, key=lambda x: x['name']):
+                        for comp in sorted(components, key=lambda x: x['name'].casefold()):
                             # Extract owner/repo from repo field
                             repo_info = comp.get('repo', '')
                             if repo_info:
-                                f.write(f"- **{comp['name']}** ({comp['version']}) - {repo_info}\n")
+                                f.write(f"- **{comp['name']}** ({comp['version'] or 'Unknown'}) - {repo_info}\n")
                             else:
-                                f.write(f"- **{comp['name']}** ({comp['version']})\n")
+                                f.write(f"- **{comp['name']}** ({comp['version'] or 'Unknown'})\n")
+                            for asset in comp["assets"]:
+                                f.write(f"  - {asset['filename']}: {asset['size']} bytes, "
+                                        f"SHA-256 {asset['sha256']} ({asset['verification']})\n")
 
                     # Footer
                     f.write("\n---\n\n")
@@ -1167,6 +1212,19 @@ class PackBuilder:
                                 zipf.write(file_path, file_path.relative_to(staging_dir))
                     with zipfile.ZipFile(final_output_file) as zipf:
                         zip_entries(zipf)
+                        if json.loads(zipf.read("manifest.json")) != manifest:
+                            raise SafetyError("Created ZIP manifest mismatch.")
+                        if set(zipf.namelist()) != {entry["path"] for entry in payload} | {"manifest.json", "component_version.txt"}:
+                            raise SafetyError("Created ZIP payload paths mismatch.")
+                        for entry in payload:
+                            check_cancel()
+                            digest = hashlib.sha256()
+                            with zipf.open(entry["path"]) as member:
+                                for block in iter(lambda: member.read(1024 * 1024), b""):
+                                    check_cancel()
+                                    digest.update(block)
+                            if digest.hexdigest() != entry["sha256"] or zipf.getinfo(entry["path"]).file_size != entry["size"]:
+                                raise SafetyError("Created ZIP payload integrity mismatch.")
                         if zipf.testzip() is not None:
                             raise SafetyError("Created ZIP failed CRC verification.")
                     # Define the precise completion boundary so a late click
@@ -1195,20 +1253,29 @@ class PackBuilder:
             current_step += 1
             update_progress(100)
 
-            # 5. Save local manifest.json (for last build reference)
-            self.gui.last_build_data = manifest
-            try:
-                write_json(self.gui.MANIFEST_FILE, manifest)
-                log("  ✅ Updated local manifest.json (last build reference).")
-            except Exception as e:
-                log(f"  ⚠️ Could not save local manifest.json: {e}")
+            # 5. Persist only after full ZIP success; main thread owns catalog state.
+            def complete_ui():
+                notices = []
+                try:
+                    self.persist_download_metadata(component_snapshot, manifest["components"])
+                    log("Updated local components.json with actual download metadata.")
+                except (OSError, ValueError, TypeError) as exc:
+                    notices.append(f"Catalog metadata not saved: {exc}")
+                try:
+                    write_json(self.gui.MANIFEST_FILE, manifest)
+                    self.gui.last_build_data = manifest
+                    log("Updated local last-build manifest.")
+                except (OSError, ValueError) as exc:
+                    notices.append(f"Last-build manifest not saved: {exc}")
+                close_button.config(state=NORMAL)
+                self.gui.prepare_for_install(str(final_output_file))
+                self.gui.show_custom_info("Build Complete",
+                    f"Pack successfully built!\n\nSaved to:\n{final_output_file}"
+                    + ("\n\n" + "\n".join(notices) if notices else ""),
+                    parent=window, height=360)
+            self.gui.post_ui(0, complete_ui)
 
-        log("\n🎉 Build complete!")
-        self.gui.post_ui(100, lambda: [
-            close_button.config(state=NORMAL),
-            self.gui.prepare_for_install(str(final_output_file)),
-            self.gui.show_custom_info("Build Complete", f"HATS Pack successfully built!\n\nSaved to:\n{final_output_file}\n\nThe Manager tab is now ready for installation.", parent=window, height=320)
-        ])
+        log("\nBuild complete!")
 
     def _get_asset_configs(self, comp_data):
         """Return canonical asset configurations (normalized at data preparation)."""
@@ -1275,7 +1342,7 @@ class PackBuilder:
         except ValueError:
             return ""
 
-    def _download_asset(self, comp_data, temp_dir, log, pattern=None, version=None, *, cancel=None, progress=None):
+    def _download_asset(self, comp_data, temp_dir, log, pattern=None, version=None, *, cancel=None, progress=None, resolution=None, provenance=None):
         """
         Downloads the asset for a component with progress tracking and timeout.
 
@@ -1294,69 +1361,51 @@ class PackBuilder:
                 log("  ❌ Invalid component: missing 'repo' or asset pattern.")
                 return None
 
-            # Fetch releases - more if looking for specific version
-            per_page = 10 if version and version != 'N/A' else 5
-            api_url = f"https://api.github.com/repos/{repo}/releases?per_page={per_page}"
-
-            if version and version != 'N/A':
-                log(f"  Fetching release info for version {version}...")
-            else:
-                log(f"  Fetching latest release info...")
-
-            req = self._github_api_request(api_url)
-
+            resolution = {} if resolution is None else resolution
             try:
-                with open_https(req, timeout=15) as response:
-                    raw = response.read(8 * 1024 * 1024 + 1)
-                    if len(raw) > 8 * 1024 * 1024:
-                        raise DownloadError("Release metadata exceeds the safety limit.")
-                    releases = json.loads(raw.decode())
+                if "release" not in resolution:
+                    from urllib.parse import quote
+                    base = f"https://api.github.com/repos/{repo}/releases"
+                    api_url = (base + "/tags/" + quote(version, safe="")) if version and version != "N/A" else base + "/latest"
+                    with open_https(self._github_api_request(api_url), timeout=15) as response:
+                        raw = response.read(8 * 1024 * 1024 + 1)
+                        if len(raw) > 8 * 1024 * 1024:
+                            raise DownloadError("Release metadata exceeds the safety limit.")
+                        target_release = json.loads(raw.decode())
                     self._check_build_cancel(cancel)
-                    if not isinstance(releases, list):
+                    if not isinstance(target_release, dict):
                         raise DownloadError("Invalid release metadata.")
-                    if releases:
-                        target_release = None
-
-                        # If specific version requested, find it
-                        if version and version != 'N/A':
-                            for release in releases:
-                                tag = release.get('tag_name', '')
-                                # Match with or without 'v' prefix
-                                if tag == version or tag == f"v{version}" or tag.lstrip('v') == version.lstrip('v'):
-                                    target_release = release
-                                    log(f"  ✅ Found release: {tag}")
-                                    break
-
-                            if not target_release:
-                                log(f"  ❌ Version '{version}' not found in recent releases.")
-                                log(f"     Available versions: {', '.join([r.get('tag_name', 'N/A') for r in releases[:5]])}")
-                                return None
-                        else:
-                            # No specific version, use latest
-                            target_release = releases[0]
-
-                        # Download asset from target release
-                        for asset in target_release.get('assets', []):
-                            if fnmatch.fnmatch(asset['name'].lower(), pattern.lower()):
-                                url = asset.get('url') or asset.get('browser_download_url')
-                                name = relative_name(asset["name"])
-                                if "/" in name:
-                                    raise SafetyError("Asset name must be a filename.")
-                                filename = confined(temp_dir, name)
-                                asset_size = asset.get('size')
-                                log(f"  Downloading release asset: {name}")
-                                if type(asset_size) is int and asset_size >= 0:
-                                    log(f"  Size: {asset_size / (1024 * 1024):.2f} MB")
-                                result = self._download_file_with_progress(
-                                    url, filename, log, expected_size=asset_size,
-                                    expected_digest=asset.get("digest"),
-                                    version=target_release.get("tag_name"),
-                                    cancel=cancel, progress=progress)
-                                log(f"  ✅ Downloaded to: {filename.name} ({result.verification})")
-                                return filename
-                        log(f"  ❌ Asset matching '{pattern}' not found in release {target_release.get('tag_name')}.")
-                    else:
-                        log(f"  ❌ No releases found for repository '{repo}'.")
+                    tag = target_release.get("tag_name")
+                    if not isinstance(tag, str) or not tag or len(tag) > 256 or any(ord(c) < 32 for c in tag):
+                        raise DownloadError("Missing or invalid actual release tag.")
+                    if version and version != "N/A" and tag != version:
+                        raise DownloadError("Resolved release tag differs from requested tag.")
+                    if not isinstance(target_release.get("assets"), list):
+                        raise DownloadError("Invalid release assets.")
+                    resolution.update(release=target_release, tag=tag, body=target_release.get("body") if isinstance(target_release.get("body"), str) else "")
+                target_release = resolution["release"]
+                # Download asset from target release
+                for asset in target_release.get('assets', []):
+                    if fnmatch.fnmatch(asset['name'].lower(), pattern.lower()):
+                        url = asset.get('url') or asset.get('browser_download_url')
+                        name = relative_name(asset["name"])
+                        if "/" in name:
+                            raise SafetyError("Asset name must be a filename.")
+                        filename = confined(temp_dir, name)
+                        asset_size = asset.get('size')
+                        log(f"  Downloading release asset: {name}")
+                        if type(asset_size) is int and asset_size >= 0:
+                            log(f"  Size: {asset_size / (1024 * 1024):.2f} MB")
+                        result = self._download_file_with_progress(
+                            url, filename, log, expected_size=asset_size,
+                            expected_digest=asset.get("digest"),
+                            version=target_release.get("tag_name"),
+                            cancel=cancel, progress=progress)
+                        log(f"  ✅ Downloaded to: {filename.name} ({result.verification})")
+                        if provenance is not None:
+                            provenance.append(self._asset_provenance(name, result))
+                        return filename
+                log(f"  ❌ Asset matching '{pattern}' not found in release {target_release.get('tag_name')}.")
             except DownloadCancelled:
                 raise
             except DownloadError:
@@ -1380,18 +1429,22 @@ class PackBuilder:
                 raise DownloadError("Invalid direct download URL or filename.") from None
             log(f"  Downloading direct file: {filename}")
             result = self._download_file_with_progress(
-                url, filepath, log, version=version, cancel=cancel, progress=progress)
+                url, filepath, log, version=None, cancel=cancel, progress=progress)
             self._check_build_cancel(cancel)
             log(f"  ✅ Downloaded to: {filename} ({result.verification})")
-            version_match = re.search(r'/([vV]?\d+(?:\.\d+)*(?:\.\d+)?)/', parts.path)
-            if version_match:
-                extracted_version = version_match.group(1)
-                log(f"  ℹ️ Extracted version from URL: {extracted_version}")
-                comp_data.setdefault("asset_info", {})["version"] = extracted_version
+            if resolution is not None:
+                resolution["tag"] = None
+            if provenance is not None:
+                provenance.append(self._asset_provenance(filename, result))
             return filepath
         else:
             log(f"  ❌ Unsupported source_type: '{source_type}'")
             return None
+
+    @staticmethod
+    def _asset_provenance(filename, result):
+        return dict(filename=filename, size=result.size, sha256=result.sha256,
+                    verification=result.verification, from_cache=result.from_cache)
 
     def _download_file_with_progress(self, url, filepath, log, timeout=120, retries=2, *,
                                      expected_size=None, expected_digest=None, version=None,
@@ -1440,231 +1493,9 @@ class PackBuilder:
             return extract_7z(archive_path, extract_to)
         raise SafetyError("Unsupported or corrupt archive.")
 
-    def _get_archive_contents(self, archive_path):
-        if zipfile.is_zipfile(archive_path):
-            with zipfile.ZipFile(archive_path) as z:
-                return [relative_name(i.filename) for i in zip_entries(z)]
-        if py7zr.is_7zfile(archive_path):
-            with py7zr.SevenZipFile(archive_path) as z:
-                return [relative_name(n) for n in z.getnames()]
-        raise SafetyError("Unsupported archive.")
-
     def _process_asset(self, asset_path, comp_data, staging_dir, log, processing_steps=None):
-        """
-        Processes a downloaded asset based on component's processing_steps.
-
-        Args:
-            asset_path: Path to downloaded asset
-            comp_data: Component configuration
-            staging_dir: Staging directory for extraction
-            log: Logging function
-            processing_steps: Specific processing steps (for multi-asset components)
-        """
-        if processing_steps is None:
-            steps = comp_data.get('asset_patterns', [{}])[0].get('processing_steps', [])
-        else:
-            steps = processing_steps
-        all_processed_files = []
-
-        if not steps: # If no steps, assume it's a simple archive to root
-            steps = [{"action": "unzip_to_root"}]
-
-        for step in steps:
-            action = step.get('action')
-            log(f"  - Executing step: {action}")
-            if action == 'unzip_to_root':
-                extracted = self._extract_archive(asset_path, staging_dir)
-                for member in extracted:
-                    all_processed_files.append(staging_dir / member)
-            elif action == 'unzip_to_path':
-                target_path_str = step.get('target_path', '')
-                if not target_path_str:
-                    log("    ❌ 'unzip_to_path' is missing 'target_path'.")
-                    continue
-
-                target_dir = pack_target(staging_dir, target_path_str)
-                target_dir.mkdir(parents=True, exist_ok=True)
-
-                extracted = self._extract_archive(asset_path, target_dir)
-                for member in extracted:
-                    all_processed_files.append(target_dir / member)
-                log(f"    ✅ Extracted to: {target_path_str}")
-            elif action == 'copy_file':
-                target_dir_str = step.get('target_path', '')
-                if not target_dir_str:
-                    log("    ❌ 'copy_file' is missing 'target_path'.")
-                    continue
-
-                # target_path is a directory, use original filename
-                target_dir = pack_target(staging_dir, target_dir_str)
-                target_dir.mkdir(parents=True, exist_ok=True)
-
-                # Get the filename from the downloaded asset
-                filename = asset_path.name
-                target_path = target_dir / filename
-
-                shutil.copy(asset_path, target_path)
-                all_processed_files.append(target_path)
-                log(f"    ✅ Copied to: {target_path.relative_to(staging_dir)}")
-            elif action == 'copy_file_to_auto_folder':
-                target_dir_str = step.get('target_path', '')
-                if not target_dir_str:
-                    log("    ❌ 'copy_file_to_auto_folder' is missing 'target_path'.")
-                    continue
-
-                # Get the filename without extension from the downloaded asset
-                filename = asset_path.name
-                filename_without_ext = asset_path.stem  # Removes extension
-
-                # Create auto-generated folder path: target_path/filename_without_ext/
-                auto_folder = pack_target(staging_dir, target_dir_str) / relative_name(filename_without_ext)
-                auto_folder.mkdir(parents=True, exist_ok=True)
-
-                # Copy the file into the auto-created folder
-                target_path = auto_folder / filename
-
-                shutil.copy(asset_path, target_path)
-                all_processed_files.append(target_path)
-                log(f"    ✅ Copied to: {target_path.relative_to(staging_dir)}")
-            elif action == 'find_and_rename':
-                pattern = step.get('source_file_pattern')
-                target_name = step.get('target_filename')
-                target_folder_str = step.get('target_path', '/')
-                if not pattern or not target_name:
-                    log("    ❌ 'find_and_rename' is missing 'source_file_pattern' or 'target_filename'.")
-                    continue
-                
-                found = False
-                for f in staging_dir.rglob(relative_name(pattern)):
-                    if not f.is_file() or f.is_symlink():
-                        continue
-                    target_folder = pack_target(staging_dir, target_folder_str)
-                    target_folder.mkdir(parents=True, exist_ok=True)
-                    new_path = confined(target_folder, relative_name(target_name))
-                    shutil.move(str(f), new_path)
-                    all_processed_files.append(new_path)
-                    log(f"    ✅ Renamed '{f.name}' to '{new_path.relative_to(staging_dir)}'")
-                    found = True
-                    break
-                if not found:
-                    log(f"    ⚠️ Could not find file matching '{pattern}' to rename.")
-            elif action == 'delete_file':
-                path_str = step.get('path', '').lstrip('/')
-                relative_name(path_str)
-                if not path_str:
-                    log("    ❌ 'delete_file' is missing 'path'.")
-                    continue
-                
-                found = False
-                # Use rglob to find matching files/folders
-                for item_to_delete in staging_dir.rglob(path_str):
-                    try:
-                        if item_to_delete.is_dir():
-                            shutil.rmtree(item_to_delete)
-                        else:
-                            item_to_delete.unlink()
-                        log(f"    ✅ Deleted: {item_to_delete.relative_to(staging_dir)}")
-                        found = True
-                    except OSError as e:
-                        log(f"    ❌ Error deleting {item_to_delete.name}: {e}")
-                if not found:
-                    log(f"    ⚠️ Could not find '{path_str}' to delete.")
-            elif action == 'find_and_copy':
-                pattern = step.get('source_file_pattern')
-                target_folder_str = step.get('target_path', '/')
-                if not pattern:
-                    log("    ❌ 'find_and_copy' is missing 'source_file_pattern'.")
-                    continue
-
-                # Extract to a temporary location to search inside
-                with tempfile.TemporaryDirectory(dir=asset_path.parent) as extract_dir:
-                    self._extract_archive(asset_path, extract_dir)
-
-                    found = False
-                    for f in Path(extract_dir).rglob(relative_name(pattern)):
-                        if not f.is_file() or f.is_symlink():
-                            continue
-                        target_folder = pack_target(staging_dir, target_folder_str)
-                        target_folder.mkdir(parents=True, exist_ok=True)
-                        new_path = target_folder / f.name
-                        shutil.copy(str(f), new_path)
-                        all_processed_files.append(new_path)
-                        log(f"    ✅ Found and copied '{f.name}' to '{new_path.relative_to(staging_dir)}'")
-                        found = True
-
-                    if not found:
-                        log(f"    ⚠️ Could not find file matching '{pattern}' in the archive.")
-            elif action == 'unzip_subfolder_to_path':
-                all_paths = self._get_archive_contents(asset_path)
-
-                # Get subfolder name from step
-                subfolder_name = step.get('subfolder_name', '')
-                if not subfolder_name:
-                    log("    ❌ 'unzip_subfolder_to_path' is missing 'subfolder_name'.")
-                    continue
-
-                # Get target path (defaults to root if not specified)
-                target_dir_str = step.get('target_path', '')
-                if not target_dir_str or target_dir_str in ('/', 'sd:/', 'sd:\\'):
-                    target_base_dir = staging_dir
-                    log(f"    → Extracting to root")
-                else:
-                    target_base_dir = pack_target(staging_dir, target_dir_str)
-                    target_base_dir.mkdir(parents=True, exist_ok=True)
-                    log(f"    → Extracting to: {target_dir_str}")
-
-                # Extract to temp dir first
-                with tempfile.TemporaryDirectory(dir=asset_path.parent) as extract_dir:
-                    self._extract_archive(asset_path, extract_dir)
-                    temp_root = Path(extract_dir)
-
-                    # Find the source folder (support nested paths like "theme-patches-master/systemPatches")
-                    source_folder = confined(temp_root, relative_name(subfolder_name))
-                    source_label = subfolder_name
-
-                    if not source_folder.exists() and any(char in subfolder_name for char in '*?['):
-                        subfolder_pattern = relative_name(subfolder_name)
-                        matches = sorted(
-                            (path for path in temp_root.glob(subfolder_pattern) if path.is_dir()),
-                            key=lambda path: path.as_posix().lower()
-                        )
-                        if matches:
-                            source_folder = matches[0]
-                            source_label = source_folder.relative_to(temp_root).as_posix()
-                            if len(matches) > 1:
-                                log(f"    ⚠️ Multiple folders matched '{subfolder_name}', using '{source_label}'.")
-
-                    if source_folder.exists() and source_folder.is_dir():
-                        # Copy all files from source folder to target
-                        for item in source_folder.rglob('*'):
-                            if item.is_file():
-                                relative_path = item.relative_to(source_folder)
-                                dest_path = target_base_dir / relative_path
-                                dest_path.parent.mkdir(parents=True, exist_ok=True)
-                                shutil.copy(str(item), str(dest_path))
-                                all_processed_files.append(dest_path)
-                        log(f"    ✅ Extracted '{source_label}' → {target_base_dir.relative_to(staging_dir)}")
-                    else:
-                        # Try to find the folder as a top-level directory (legacy behavior)
-                        top_level_dirs = set()
-                        for path in all_paths:
-                            if '/' in path or '\\' in path:
-                                top_level_dir = path.split('/')[0].split('\\')[0]
-                                top_level_dirs.add(top_level_dir)
-
-                        if subfolder_name in top_level_dirs:
-                            source_folder = confined(temp_root, relative_name(subfolder_name))
-                            for item in source_folder.rglob('*'):
-                                if item.is_file():
-                                    relative_path = item.relative_to(source_folder)
-                                    dest_path = target_base_dir / relative_path
-                                    dest_path.parent.mkdir(parents=True, exist_ok=True)
-                                    shutil.copy(str(item), str(dest_path))
-                                    all_processed_files.append(dest_path)
-                            log(f"    ✅ Extracted '{subfolder_name}' → {target_base_dir.relative_to(staging_dir)}")
-                        else:
-                            log(f"    ❌ Source folder '{subfolder_name}' not found in archive.")
-            else:
-                log(f"    ⚠️ Unimplemented action: {action}")
-        
-        return [p for p in dict.fromkeys(all_processed_files) if p.is_file() and not p.is_symlink()]
+        """Apply validated component steps to the temporary package directory."""
+        from src.processing import process_asset
+        steps = (comp_data.get('asset_patterns', [{}])[0].get('processing_steps', [])
+                 if processing_steps is None else processing_steps)
+        return process_asset(asset_path, staging_dir, steps, self._extract_archive, log)

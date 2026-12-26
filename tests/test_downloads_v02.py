@@ -322,9 +322,9 @@ class BuilderIntegrationTests(unittest.TestCase):
         self.log=[]
 
     def test_builder_passes_verified_release_metadata_and_cancellation(self):
-        meta=[{"tag_name":"v1.2.0","assets":[{"name":"test.zip","url":API_ASSET,
+        meta={"tag_name":"v1.2.0","assets":[{"name":"test.zip","url":API_ASSET,
                   "browser_download_url":"https://github.com/owner/repo/releases/download/v1.2.0/test.zip",
-                  "size":len(DATA),"digest":"sha256:"+DIGEST}]}]
+                  "size":len(DATA),"digest":"sha256:"+DIGEST}]}
         event=threading.Event()
         def fake(url,path,log,**kwargs):
             path.write_bytes(DATA)
@@ -366,7 +366,12 @@ class BuilderIntegrationTests(unittest.TestCase):
             result=original_testzip(archive)
             event.set()
             return result
-        with mock.patch.object(self.builder,"_download_asset",return_value=self.root/"fixture"), \
+        def downloaded(*args, **kwargs):
+            kwargs["resolution"]["tag"] = "v1"
+            kwargs["provenance"].append({"filename":"fixture","size":len(DATA),"sha256":DIGEST,
+                                         "verification":"local-sha256","from_cache":False})
+            return self.root/"fixture"
+        with mock.patch.object(self.builder,"_download_asset",side_effect=downloaded), \
              mock.patch.object(self.builder,"_process_asset",side_effect=make_file), \
              mock.patch.object(zipfile.ZipFile,"testzip",cancel_at_verify):
             with self.assertRaises(DownloadCancelled):

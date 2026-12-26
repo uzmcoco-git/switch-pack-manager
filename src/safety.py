@@ -19,6 +19,7 @@ MAX_ARCHIVE_BYTES = 16 * 1024**3
 MAX_MEMBERS = 100_000
 PROTECTED = {"nintendo", "emummc", ".hatskitpro-card-id"}
 CARD_MARKER = ".hatskitpro-card-id"
+RESERVED_PACK_METADATA = {"manifest.json", "trash.json", "hats_version.txt", "component_version.txt"}
 
 
 class SafetyError(ValueError):
@@ -522,7 +523,7 @@ class CardBackup:
 
 
 def install_cleanup(root):
-    return ["atmosphere", "sept", "manifest.json", "trash.json", "HATS_VERSION.txt"] + [
+    return ["atmosphere", "sept", "manifest.json", "trash.json", "HATS_VERSION.txt", "component_version.txt"] + [
         p.name for p in Path(root).glob("HATS-*.txt") if p.is_file() or p.is_symlink()]
 
 
@@ -530,7 +531,10 @@ def component_files(component):
     files = component.get("files", [])
     if not isinstance(files, list):
         raise SafetyError("Invalid component file manifest.")
-    return {relative_name(name) for name in files}
+    names = {relative_name(name) for name in files}
+    if any(name.split("/")[0].casefold() in RESERVED_PACK_METADATA for name in names):
+        raise SafetyError("Component manifest cannot own manager metadata.")
+    return names
 
 
 def same_file(a, b):

@@ -66,6 +66,14 @@ Eski yerel HATSKitPro kurulumunu taşımak için `components.json`, `presets.jso
 3. **Manager:** SD kartın **bağlama kökünü** seçin (örneğin Fedora'da `/run/media/USER/CARD`, macOS'ta `/Volumes/CARD`). Geçerli yerel paket ZIP'ini seçin ve kurulum onayını inceleyin. Kurulum arşivi hazırlayıp denetler, sonra yazmadan önce etkilenen dosyaları yedekler. Manager, yönetilen dosyaların elle yedeğini alabilir; bileşenleri Trash'e taşıyabilir ve gerçek yedek dosyalarını geri yükleyebilir.
 4. **Extra Config:** kartınızı seçin, ayarları inceleyin ve tam hedefi onaylayın. Yapılandırma değişikliğinden önce yedek oluşturulur. Uygulama konsol güvenliğini garanti edemez veya çevrimiçi hizmet yasaklarını önleyemez.
 
+### v0.2.1 yenilikleri (aday)
+
+- Depoyu Tara son yayımlanan sürümü, tarihi ve güvenli dosya adlarını gösterir. Eklenecek dosyaları seçin; mevcut alanlar ve işleme adımları korunur. Tarama dosya indirmez.
+- Paket oluşturucu, düzenleyici ve yerel katalog ortak kategori sıralamasını kullanır. Kayıt, silme, sürüm kontrolü ve katalog güncellemeleri ilgisiz verileri korur; kaydedilmemiş değişikliklerde Kaydet / At / İptal sorulur.
+- Mevcut sürüm bilgisi ile başarıyla indirilen dosya kaydı ayrıdır. Doğrulanmış paket oluşturmada gerçek sürüm etiketleri (doğrulanmamış doğrudan URL'ler için bilinmiyor), dosya adları, boyut, SHA-256 ve doğrulama durumu yerel kataloğa ve kökteki `manifest.json` dosyasına kaydedilir.
+- Doğrulanmış ZIP ayrıca okunabilir paket ve bileşen sürüm raporu olan `component_version.txt` dosyasını içerir. Eski `HATS_VERSION.txt` yedekleme ve kurulum temizliğinde desteklenmeye devam eder.
+- Mevcut sekiz işleme adımı alanları ve pakete göre hedefleri doğrular; eksik zorunlu eşleşme veya hedef çakışması paket oluşturmayı durdurur. İsteğe bağlı `delete_file` eşleşmesinin bulunmaması sorun değildir.
+
 ### v0.2.0 yenilikleri
 
 - Yerleşik **Minimal**, **Standard** ve **Custom** profilleri; kullanıcı profillerinin üzerine yazılmaz.
@@ -77,7 +85,7 @@ Eski yerel HATSKitPro kurulumunu taşımak için `components.json`, `presets.jso
 
 ### Dosya işleme adımları
 
-Orijinal işleme motoru `unzip_to_root`, `unzip_to_path`, `unzip_subfolder_to_path` (jokerli alt klasör seçimi dahil), `copy_file`, `copy_file_to_auto_folder`, `find_and_rename`, `find_and_copy` ve `delete_file` işlemlerini destekler. Yollar pakete göredir; mutlak yollar, dizin dışına çıkma, sembolik bağlantılar, çakışan arşiv adları ve aşırı büyük arşivler reddedilir.
+İşleme motoru `unzip_to_root`, `unzip_to_path`, `unzip_subfolder_to_path` (jokerli alt klasör seçimi dahil), `copy_file`, `copy_file_to_auto_folder`, `find_and_rename`, `find_and_copy` ve `delete_file` işlemlerini destekler. Yollar pakete göredir; mutlak yollar, dizin dışına çıkma, sembolik bağlantılar, çakışan arşiv adları ve aşırı büyük arşivler reddedilir.
 
 ### Kullanıcı verileri ve güvenlik
 

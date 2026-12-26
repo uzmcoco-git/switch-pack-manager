@@ -66,6 +66,14 @@ To migrate an existing local HATSKitPro setup, keep a separate copy of `componen
 3. **Manager:** browse to the **mount root** of your SD card (for example, `/run/media/USER/CARD` on Fedora or `/Volumes/CARD` on macOS). Select a valid local pack ZIP and review the installation confirmation. Installation stages and checks the archive, then backs up affected files before writing. The Manager can make a manual managed-file backup, move components to Trash and restore their actual backed-up files.
 4. **Extra Config:** select your card, review settings and confirm the exact destination. A backup is created before changing configuration. The app cannot guarantee console safety or prevent online-service bans.
 
+### What is new in v0.2.1 (candidate)
+
+- Scan Repo displays the latest published release, date and safe asset filenames. Select files to add; existing fields and processing steps are preserved. No asset is downloaded by scanning.
+- Shared category ordering in the builder, editor and local catalog. Saving, deletion, version checks and catalog updates preserve unrelated data; unsaved edits prompt for Save / Discard / Cancel.
+- Separate available release information from successfully downloaded asset provenance. Validated builds record actual release tags (unknown for unattested direct URLs), asset filenames, sizes, SHA-256 and verification status in the local catalog and root `manifest.json`.
+- The validated ZIP also includes `component_version.txt` with the readable package and component version report. Legacy `HATS_VERSION.txt` remains supported by backup/install cleanup.
+- All eight existing processing actions validate fields and pack-relative targets; missing required matches or conflicting destinations stop the build. An absent optional `delete_file` match is harmless.
+
 ### What is new in v0.2.0
 
 - Built-in **Minimal**, **Standard** and **Custom** profiles; user profiles are not overwritten.
@@ -77,7 +85,7 @@ To migrate an existing local HATSKitPro setup, keep a separate copy of `componen
 
 ### Asset processing steps
 
-The original processing engine supports `unzip_to_root`, `unzip_to_path`, `unzip_subfolder_to_path` (including wildcard subfolder selection), `copy_file`, `copy_file_to_auto_folder`, `find_and_rename`, `find_and_copy` and `delete_file`. Paths are pack-relative; absolute paths, traversal, symbolic links, conflicting archive names and oversized archives are rejected.
+The processing engine supports `unzip_to_root`, `unzip_to_path`, `unzip_subfolder_to_path` (including wildcard subfolder selection), `copy_file`, `copy_file_to_auto_folder`, `find_and_rename`, `find_and_copy` and `delete_file`. Paths are pack-relative; absolute paths, traversal, symbolic links, conflicting archive names and oversized archives are rejected.
 
 ### User data and security
 

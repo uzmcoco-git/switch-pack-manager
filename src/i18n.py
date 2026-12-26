@@ -11,6 +11,13 @@ def get_language():
     return _language
 
 _PAIRS = """
+Save changes before leaving? Yes: Save, No: Discard, Cancel: Stay.|Çıkmadan önce değişiklikler kaydedilsin mi? Evet: Kaydet, Hayır: Vazgeç, İptal: Kal.
+Component name and category are required.|Bileşen adı ve kategori gereklidir.
+Invalid GitHub repository.|Geçersiz GitHub deposu.
+Invalid source type.|Geçersiz kaynak türü.
+Missing or invalid asset patterns.|Eksik veya geçersiz varlık desenleri.
+Component IDs must be unique (case-insensitive).|Bileşen kimlikleri benzersiz olmalıdır (büyük/küçük harf duyarsız).
+Version updates were not saved.|Sürüm güncellemeleri kaydedilmedi.
 File|Dosya
 Settings|Ayarlar
 Help|Yardım
@@ -413,3 +420,18 @@ _TRANSLATIONS.update({
     "Use a simple non-empty ID without path separators.": "Yol ayırıcı içermeyen, boş olmayan basit bir kimlik kullanın.",
     "You may have unsaved changes. Continue to add new component?": "Kaydedilmemiş değişiklikler olabilir. Yeni bileşen eklemeye devam edilsin mi?",
 })
+
+_TRANSLATIONS.update({
+    "Latest published release": "Son yayımlanan sürüm",
+    "No published release": "Yayımlanmış sürüm yok",
+    "Select assets to add. Existing fields and asset steps are preserved.": "Eklenecek dosyaları seçin. Mevcut alanlar ve işleme adımları korunur.",
+    "Asset filename": "Dosya adı",
+    "Unsafe, ambiguous or excess asset names omitted: {count}": "Güvensiz, belirsiz veya sınırı aşan dosya adları atlandı: {count}",
+    "Apply selected assets and metadata": "Seçili dosyaları ve üst verileri uygula",
+    "GitHub response exceeded the scan limit.": "GitHub yanıtı tarama sınırını aştı.",
+    "Invalid GitHub response.": "Geçersiz GitHub yanıtı.",
+    "GitHub denied the request or limited the scan.": "GitHub isteği reddetti veya taramayı sınırladı.",
+    "GitHub repository or release could not be read.": "GitHub deposu veya sürümü okunamadı.",
+})
+
+_TRANSLATIONS.update({"Review processing steps before building.": "Paket oluşturmadan önce işleme adımlarını gözden geçirin."})

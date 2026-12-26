@@ -27,7 +27,7 @@ from src.editor import ComponentEditor
 from src.manager import PackManager
 from src.extra import PostProcessor
 
-VERSION = "0.2.0"
+VERSION = "0.2.1"
 APP_NAME = "Switch Pack Manager"
 UPSTREAM_VERSION = "2.0.2"
 CONFIG_FILE = 'config.json'
@@ -35,6 +35,8 @@ COMPONENTS_FILE = 'components.json'
 MANIFEST_FILE = 'manifest.json'
 PRESETS_FILE = 'presets.json'
 
+
+from src.catalog import ordered_catalog, validate_ids, CATEGORIES, category_key
 
 def load_json_file(filepath):
     """Load JSON file with error handling"""
@@ -105,6 +107,8 @@ class SwitchPackManagerGUI:
         if getattr(getattr(self, "manager", None), "_card_busy", False) or getattr(getattr(self, "builder", None), "_build_busy", False) or getattr(getattr(self, "manager", None), "download_active", False):
             self.show_custom_info("Please wait", "A card operation or pack build is in progress.")
             return
+        if not self.editor.confirm_leave():
+            return
         self.root.destroy()
 
     def post_ui(self, delay, callback, *args):
@@ -144,9 +148,9 @@ class SwitchPackManagerGUI:
 
     def load_components_file(self):
         data = load_json_file(COMPONENTS_FILE)
-        if not isinstance(data, dict) or not data:
+        if not isinstance(data, dict):
             raise SafetyError("Component catalog is missing or invalid. Restore components.json from the original source.")
-        self.components_data = data
+        self.components_data = ordered_catalog(data)
         print(f"Loaded {len(data)} components from {COMPONENTS_FILE}")
 
     def load_last_build_file(self):
@@ -159,12 +163,17 @@ class SwitchPackManagerGUI:
             self.last_build_data = {}
             print("No manifest.json found")
 
-    def save_components_file(self):
-        """Save the current components data to components.json"""
+    def save_components_file(self, candidate=None):
+        """Commit only after an atomic write succeeds; called on the Tk thread."""
         try:
-            write_json(COMPONENTS_FILE, self.components_data)
-        except IOError as e:
+            data = ordered_catalog(self.components_data if candidate is None else candidate)
+            validate_ids(data)
+            write_json(COMPONENTS_FILE, data)
+        except (OSError, ValueError) as e:
             self.show_custom_info("Error", f"Failed to save {COMPONENTS_FILE}:\n{e}", width=450)
+            return False
+        self.components_data = data
+        return True
 
     def load_presets_file(self):
         """Load presets.json for named component selections"""
@@ -219,6 +228,8 @@ class SwitchPackManagerGUI:
 
     def reload_components(self, show_info=True):
         """Reload components.json and refresh UI"""
+        if show_info and not self.editor.confirm_leave():
+            return
         self.load_components_file()
         self.load_last_build_file()
         self.presets_data = merge_builtin_presets(self.components_data, self.presets_data)
@@ -230,6 +241,7 @@ class SwitchPackManagerGUI:
         self.editor.populate_editor_list()
         self.refresh_preset_controls()
         if show_info:
+            self.editor.reset_form()
             self.show_custom_info("Reloaded", f"Loaded {len(self.components_data)} components")
 
     def prepare_for_install(self, pack_path):
@@ -574,7 +586,7 @@ class SwitchPackManagerGUI:
         self.editor_name.grid(row=1, column=1, sticky=EW, pady=5, padx=(0, 10))
 
         ttk.Label(form, text=tr("Category:"), font=('TkDefaultFont', 9, 'bold')).grid(row=2, column=0, sticky=W, pady=5, padx=(0, 10))
-        self.editor_category = ttk.Combobox(form, values=["Essential", "Homebrew Apps", "Patches", "Tesla Overlays", "Payloads"], state="readonly")
+        self.editor_category = ttk.Combobox(form, values=CATEGORIES, state="normal")
         self.editor_category.grid(row=2, column=1, sticky=EW, pady=5, padx=(0, 10))
 
         ttk.Label(form, text=tr("Description:"), font=('TkDefaultFont', 9, 'bold')).grid(row=3, column=0, sticky=NW, pady=5, padx=(0, 10))
@@ -1383,6 +1395,8 @@ class SwitchPackManagerGUI:
         if self.builder._build_busy or getattr(self.manager, "_card_busy", False):
             self.show_custom_info("Please wait", "A card operation or pack build is in progress.")
             return
+        if not self.editor.confirm_leave():
+            return
         from src.runtime import normalize_catalog
         source = Path(__file__).resolve().parent
         try:
@@ -1431,7 +1445,8 @@ class SwitchPackManagerGUI:
                 self.show_custom_info("Catalog update", str(exc), parent=window)
                 return
             window.destroy()
-            self.reload_components()
+            self.editor.reset_form()
+            self.reload_components(show_info=False)
         ttk.Button(window, text=tr("Apply Selected"), command=apply, bootstyle="primary").pack(side=LEFT,padx=12,pady=12)
         ttk.Button(window, text=tr("Cancel"), command=window.destroy).pack(side=RIGHT,padx=12,pady=12)
         self.center_window(window)

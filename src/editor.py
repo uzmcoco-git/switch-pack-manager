@@ -9,10 +9,12 @@ import ttkbootstrap as ttk
 from src.safety import relative_name, confined, SafetyError, atomic_write, checked_tree
 from ttkbootstrap.constants import *
 import json
-import urllib.request
-import urllib.error
-import urllib.parse
-from src.network import open_https
+import fnmatch
+import copy
+from tkinter import messagebox
+from src.repo_scan import parse_repo, scan_repo, ScanError
+from src.catalog import ordered_catalog, validate_component, validate_ids
+from src.processing import ACTIONS, validate_step
 import threading
 import datetime
 import re
@@ -30,9 +32,14 @@ class ComponentEditor:
         self.current_selection = None
         self.temp_asset_configs = {}  # Temporary storage for asset configs being edited
         self.selected_asset_item = None  # Track which asset pattern is selected for step editing
+        self._step_values = {}
 
+        self._scan_generation = 0
+        self._scan_metadata = None
         # Connect event handlers
         self.connect_events()
+        self._baseline = self._form_snapshot()
+        self._selection_guard = False
     
     def connect_events(self):
         """Connect event handlers to UI elements"""
@@ -46,6 +53,11 @@ class ComponentEditor:
         # Search
         self.gui.editor_search.bind('<KeyRelease>', self.filter_editor_list)
 
+        for widget in (self.gui.editor_repo, self.gui.editor_id, self.gui.editor_name,
+                       self.gui.editor_description):
+            widget.bind("<KeyRelease>", self._invalidate_repo_scan, add="+")
+        for widget in (self.gui.editor_source_type, self.gui.editor_category):
+            widget.bind("<<ComboboxSelected>>", self._invalidate_repo_scan, add="+")
         # Connect buttons
         self._connect_editor_buttons()
     
@@ -71,32 +83,35 @@ class ComponentEditor:
         ttk.Button(frame, text=tr("Remove"), bootstyle="danger-outline", command=self.remove_asset_pattern, width=10).pack(pady=2)
 
     def _parse_github_repo(self, repo_value):
-        """Return owner/repo from a GitHub repo field or URL."""
-        repo_value = repo_value.strip()
-        if not repo_value:
-            return None
+        return parse_repo(repo_value)
 
-        if repo_value.startswith(("http://", "https://")):
-            parsed = urllib.parse.urlparse(repo_value)
-            if parsed.netloc.lower() not in ("github.com", "www.github.com"):
-                return None
-            parts = [part for part in parsed.path.strip('/').split('/') if part]
-            if len(parts) < 2:
-                return None
-            owner, repo = parts[0], parts[1]
-        else:
-            parts = [part for part in repo_value.strip('/').split('/') if part]
-            if len(parts) != 2:
-                return None
-            owner, repo = parts
+    def _form_snapshot(self):
+        gui = self.gui
+        fields = tuple(getattr(gui, "editor_" + key).get() for key in
+                       ("id", "name", "category", "source_type", "repo", "url"))
+        assets = [copy.deepcopy(self.temp_asset_configs.get(i, {}))
+                  for i in gui.editor_assets_list.get_children()]
+        steps = [copy.deepcopy(self._step_values.get(i, gui.editor_steps_list.item(i, "values")[0]))
+                 for i in gui.editor_steps_list.get_children()] if fields[3] == "direct_url" else []
+        return (fields, gui.editor_description.get("1.0", END), assets, steps,
+                getattr(self, "_scan_metadata", None))
 
-        if repo.endswith(".git"):
-            repo = repo[:-4]
+    def confirm_leave(self):
+        if self._form_snapshot() == self._baseline:
+            return True
+        answer = messagebox.askyesnocancel(tr("Unsaved Changes"),
+            tr("Save changes before leaving? Yes: Save, No: Discard, Cancel: Stay."),
+            parent=self.gui.root)
+        if answer is None:
+            return False
+        if answer:
+            return bool(self.save_changes())
+        return True
 
-        valid = re.compile(r"^[A-Za-z0-9_.-]+$")
-        if not valid.match(owner) or not valid.match(repo):
-            return None
-        return f"{owner}/{repo}"
+    def reset_form(self):
+        self.current_selection = None
+        self.clear_form()
+        self._baseline = self._form_snapshot()
 
     def _default_component_id_from_repo(self, repo_name):
         """Build a component ID candidate from a repository name."""
@@ -105,69 +120,103 @@ class ComponentEditor:
         comp_id = re.sub(r"_+", "_", comp_id).strip('_')
         return comp_id or repo_name.lower()
 
-    def autofill_from_github_repo(self):
-        """Fetch GitHub repository metadata and fill empty component fields."""
-        if self.gui.editor_source_type.get() != 'github_release':
-            self.gui.show_custom_info("Scan Repo", "Set Source Type to github_release first.", width=420, height=180)
-            return
+    def _scan_snapshot(self):
+        return (self.current_selection, self.gui.editor_source_type.get(),
+                self.gui.editor_repo.get(), self.gui.editor_id.get(),
+                self.gui.editor_name.get(), self.gui.editor_category.get(),
+                self.gui.editor_description.get("1.0", END),
+                tuple(self.gui.editor_assets_list.get_children()),
+                json.dumps(self.temp_asset_configs, sort_keys=True),
+                tuple(str(self.gui.editor_steps_list.item(i, "values"))
+                      for i in self.gui.editor_steps_list.get_children()))
 
+    def _invalidate_repo_scan(self, event=None):
+        self._scan_generation += 1
+
+    def autofill_from_github_repo(self):
+        """Read metadata and let the user explicitly select literal assets."""
+        if self.gui.editor_source_type.get() != 'github_release':
+            self.gui.show_custom_info("Scan Repo", "Set Source Type to github_release first.")
+            return
         repo = self._parse_github_repo(self.gui.editor_repo.get())
         if not repo:
-            self.gui.show_custom_info("Invalid Repository",
-                                      "Enter a GitHub repository as owner/repo or a full github.com URL.",
-                                      width=460, height=190)
+            self.gui.show_custom_info("Invalid Repository", "Enter a GitHub repository as owner/repo or a full github.com URL.")
             return
+        self._invalidate_repo_scan()
+        generation, snapshot = self._scan_generation, self._scan_snapshot()
+        token = getattr(self.gui, "github_token", "").strip()
+        self.gui.editor_scan_repo_button.config(state=DISABLED)
+        threading.Thread(target=self._worker_autofill_from_github_repo,
+                         args=(repo, token, generation, snapshot), daemon=True).start()
 
-        self.gui.editor_repo.delete(0, END)
-        self.gui.editor_repo.insert(0, repo)
-        threading.Thread(target=self._worker_autofill_from_github_repo, args=(repo,), daemon=True).start()
-
-    def _worker_autofill_from_github_repo(self, repo):
+    def _worker_autofill_from_github_repo(self, repo, token, generation, snapshot):
         try:
-            api_url = f"https://api.github.com/repos/{repo}"
-            headers = {
-                "Accept": "application/vnd.github+json",
-                "User-Agent": "HATSKitPro"
-            }
-            token = getattr(self.gui, 'github_token', '').strip()
-            if token:
-                headers["Authorization"] = f"token {token}"
+            result = scan_repo(repo, token)
+            self.gui.post_ui(0, lambda: self._finish_repo_scan(generation, snapshot, result))
+        except ScanError as exc:
+            message = str(exc)
+            self.gui.post_ui(0, lambda: self._finish_repo_scan(generation, snapshot, None, message))
+        except Exception:
+            self.gui.post_ui(0, lambda: self._finish_repo_scan(generation, snapshot, None,
+                             "GitHub repository or release could not be read."))
 
-            request = urllib.request.Request(api_url, headers=headers)
-            with open_https(request, timeout=15) as response:
-                repo_data = json.loads(response.read().decode('utf-8'))
+    def _finish_repo_scan(self, generation, snapshot, result, error=None):
+        self.gui.editor_scan_repo_button.config(state=NORMAL)
+        if generation != self._scan_generation or snapshot != self._scan_snapshot():
+            return
+        if error:
+            self.gui.show_custom_info("Scan Failed", error)
+            return
+        dialog = ttk.Toplevel(self.gui.root)
+        dialog.title(tr("Repo Scanned"))
+        dialog.geometry("650x450")
+        dialog.transient(self.gui.root)
+        dialog.grab_set()
+        frame = ttk.Frame(dialog, padding=12)
+        frame.pack(fill=BOTH, expand=True)
+        ttk.Label(frame, text=result.repo).pack(anchor=W)
+        ttk.Label(frame, text=tr("Latest published release") + ": " +
+                  (result.tag + " / " + result.published if result.tag else tr("No published release"))).pack(anchor=W)
+        ttk.Label(frame, text=tr("Select assets to add. Existing fields and asset steps are preserved."),
+                  wraplength=610).pack(anchor=W, pady=8)
+        tree = ttk.Treeview(frame, columns=("asset",), show="headings", selectmode="extended")
+        tree.heading("asset", text=tr("Asset filename"))
+        tree.pack(fill=BOTH, expand=True)
+        ttk.Label(frame, text=tr("Review processing steps before building.")).pack(anchor=W)
+        existing = {str(v.get("pattern", "")).casefold() for v in self.temp_asset_configs.values()}
+        for index, name in enumerate(result.assets):
+            if not any(fnmatch.fnmatchcase(name.casefold(), pattern) for pattern in existing):
+                tree.insert("", END, iid=str(index), values=(name,))
+        if result.omitted:
+            ttk.Label(frame, text=tr("Unsafe, ambiguous or excess asset names omitted: {count}").format(count=result.omitted)).pack(anchor=W)
+        def apply():
+            if generation != self._scan_generation or snapshot != self._scan_snapshot():
+                dialog.destroy()
+                return
+            self._apply_github_repo_autofill(result, [result.assets[int(i)] for i in tree.selection()])
+            dialog.destroy()
+        ttk.Button(frame, text=tr("Apply selected assets and metadata"), command=apply).pack(side=LEFT, pady=8)
+        ttk.Button(frame, text=tr("Cancel"), command=dialog.destroy).pack(side=RIGHT, pady=8)
 
-            self.gui.post_ui(0, lambda: self._apply_github_repo_autofill(repo, repo_data))
-        except urllib.error.HTTPError as e:
-            message = f"GitHub API returned HTTP {e.code} for {repo}."
-            self.gui.post_ui(0, lambda: self.gui.show_custom_info("Scan Failed", message, width=460, height=190))
-        except Exception as e:
-            message = f"Failed to scan {repo}:\n{e}"
-            self.gui.post_ui(0, lambda: self.gui.show_custom_info("Scan Failed", message, width=500, height=220))
-
-    def _apply_github_repo_autofill(self, repo, repo_data):
-        repo_name = repo_data.get('name') or repo.split('/')[-1]
-        full_name = repo_data.get('full_name') or repo
-        display_name = repo_data.get('name') or repo_name
-        description = repo_data.get('description') or ''
-
+    def _apply_github_repo_autofill(self, result, selected_assets):
+        if result.tag:
+            self._scan_metadata = (result.repo.casefold(), result.tag, result.published)
         if not self.gui.editor_id.get().strip():
-            comp_id = self._default_component_id_from_repo(repo_name)
+            comp_id = self._default_component_id_from_repo(result.name)
             if comp_id in self.gui.components_data:
-                owner = full_name.split('/')[0].lower()
-                comp_id = self._default_component_id_from_repo(f"{owner}_{repo_name}")
-            self.gui.editor_id.insert(0, comp_id)
-
+                comp_id = self._default_component_id_from_repo(result.repo.split("/")[0] + "_" + result.name)
+            if comp_id not in self.gui.components_data:
+                self.gui.editor_id.insert(0, comp_id)
         if not self.gui.editor_name.get().strip():
-            self.gui.editor_name.insert(0, display_name)
-
-        current_desc = self.gui.editor_description.get('1.0', END).strip()
-        if description and not current_desc:
-            self.gui.editor_description.insert('1.0', description)
-
-        self.gui.show_custom_info("Repo Scanned",
-                                  f"Loaded metadata from {full_name}.\n\nEmpty Component ID, Name, and Description fields were populated.",
-                                  width=500, height=260)
+            self.gui.editor_name.insert(0, result.name)
+        if result.description and not self.gui.editor_description.get("1.0", END).strip():
+            self.gui.editor_description.insert("1.0", result.description)
+        existing = {str(v.get("pattern", "")).casefold() for v in self.temp_asset_configs.values()}
+        for name in selected_assets:
+            if name in result.assets and not any(fnmatch.fnmatchcase(name.casefold(), pattern) for pattern in existing):
+                item = self.gui.editor_assets_list.insert("", END, values=(name,))
+                self.temp_asset_configs[item] = {"pattern": name, "processing_steps": []}
+                existing.add(name.casefold())
 
     # ==================== Component Extras Editor ====================
 
@@ -183,7 +232,7 @@ class ComponentEditor:
             )
             return
 
-        comp_data = self.gui.components_data.get(comp_id)
+        comp_data = copy.deepcopy(self.gui.components_data.get(comp_id))
         if not comp_data:
             self.gui.show_custom_info("No Component", "Selected component was not found.", width=400)
             return
@@ -299,9 +348,15 @@ class ComponentEditor:
                 self.gui.editor_extras_info.config(text=tr(f"{len(extras)} extras"))
 
         def persist():
-            self.gui.components_data[comp_id] = comp_data
-            self.gui.save_components_file()
+            candidate = dict(self.gui.components_data)
+            candidate[comp_id] = copy.deepcopy(comp_data)
+            if not self.gui.save_components_file(candidate):
+                comp_data.clear()
+                comp_data.update(copy.deepcopy(self.gui.components_data[comp_id]))
+                refresh_list()
+                return False
             refresh_list()
+            return True
 
         def prompt_target(title, default_value="", label="Target path inside pack:", allow_empty=False):
             prompt = ttk.Toplevel(dialog)
@@ -396,7 +451,10 @@ class ComponentEditor:
             if moved_source:
                 extra['source'] = new_source_path.relative_to(Path.cwd()).as_posix()
 
-            persist()
+            if not persist():
+                if moved_source:
+                    shutil.move(str(new_source_path), str(source_path))
+                return
 
             if source_is_component_owned and source_path.exists() and new_source_path.exists():
                 self.gui.show_custom_info(
@@ -460,9 +518,15 @@ class ComponentEditor:
                 new_content = text_widget.get('1.0', END)
                 if new_content.endswith('\n'):
                     new_content = new_content[:-1]
-                atomic_write(source_path, new_content.encode('utf-8'))
+                previous = source_path.read_bytes() if source_path.exists() else None
+                try:
+                    atomic_write(source_path, new_content.encode('utf-8'))
+                except (OSError, ValueError) as exc:
+                    self.gui.show_custom_info('Error', str(exc), parent=editor)
+                    return
 
                 new_extra = {
+                    **extra,
                     "type": "text",
                     "target": target,
                     "source": source_path.relative_to(Path.cwd()).as_posix(),
@@ -470,7 +534,12 @@ class ComponentEditor:
                     "overwrite": extra.get('overwrite', True)
                 }
                 extras[existing_index] = new_extra
-                persist()
+                if not persist():
+                    if previous is None:
+                        source_path.unlink(missing_ok=True)
+                    else:
+                        atomic_write(source_path, previous)
+                    return
                 editor.destroy()
 
             ttk.Button(buttons, text=tr("Save Text"), bootstyle="success", command=save_text).pack(side=RIGHT, padx=4)
@@ -502,9 +571,15 @@ class ComponentEditor:
 
             dest = default_source_for(target)
             dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(picked, dest)
+            previous = dest.read_bytes() if dest.exists() else None
+            try:
+                atomic_write(dest, Path(picked).read_bytes())
+            except (OSError, ValueError) as exc:
+                self.gui.show_custom_info("Error", str(exc), parent=dialog)
+                return
 
             new_extra = {
+                **(extra or {}),
                 "type": "text" if is_text_target(target) else "file",
                 "target": target,
                 "source": dest.relative_to(Path.cwd()).as_posix(),
@@ -515,7 +590,11 @@ class ComponentEditor:
                 extras.append(new_extra)
             else:
                 extras[existing_index] = new_extra
-            persist()
+            if not persist():
+                if previous is None:
+                    dest.unlink(missing_ok=True)
+                else:
+                    atomic_write(dest, previous)
 
         def scan_extras_folder():
             extras = get_extras()
@@ -563,7 +642,8 @@ class ComponentEditor:
                     })
                     added += 1
 
-            persist()
+            if not persist():
+                return
             self.gui.show_custom_info(
                 "Scan Complete",
                 f"Scanned:\n{extras_dir}\n\nAdded: {added}\nUpdated: {updated}",
@@ -641,7 +721,7 @@ class ComponentEditor:
             self.gui.editor_listbox.delete(item)
 
         # Re-populate with filtered items
-        for comp_id, comp_data in sorted(self.gui.components_data.items(), key=lambda x: x[1]['name']):
+        for comp_id, comp_data in ordered_catalog(self.gui.components_data).items():
             name = comp_data.get('name', comp_id).lower()
             if search_term and search_term not in name:
                 continue
@@ -662,15 +742,23 @@ class ComponentEditor:
     def on_editor_selection_change(self, event):
         """Load selected component data into editor form"""
         selected = self.gui.editor_listbox.selection()
-        if not selected:
-            self.current_selection = None
-            self.clear_form()
+        if self._selection_guard or not selected:
             return
-        
         comp_id = selected[0]
         if comp_id == self.current_selection:
-            return # Avoid reloading if selection hasn't changed
-
+            return
+        old_id = self.current_selection
+        self._selection_guard = True
+        try:
+            leave = self.confirm_leave()
+        finally:
+            self._selection_guard = False
+        if not leave:
+            if old_id and self.gui.editor_listbox.exists(old_id):
+                self.gui.editor_listbox.selection_set(old_id)
+            else:
+                self.gui.editor_listbox.selection_remove(selected)
+            return
         self.current_selection = comp_id
         self.load_component_to_form(comp_id)
 
@@ -826,24 +914,28 @@ class ComponentEditor:
 
             # Load processing steps for direct_url
             self.gui.editor_steps_info.config(text=tr("(direct URL)"))
-            steps = comp_data['asset_patterns'][0]['processing_steps']
+            steps = (comp_data.get("asset_patterns") or [{}])[0].get("processing_steps", [])
             for step in steps:
                 action = step.get('action', 'N/A')
                 details = ', '.join([f"{k}='{v}'" for k, v in step.items() if k != 'action'])
                 display = f"{action}: {details}" if details else action
-                self.gui.editor_steps_list.insert('', END, values=(display,))
+                item = self.gui.editor_steps_list.insert('', END, values=(display,))
+                self._step_values[item] = copy.deepcopy(step)
         else:  # github_release
             self.gui.editor_repo.delete(0, END)
             self.gui.editor_repo.insert(0, comp_data.get('repo', ''))
 
             self.temp_asset_configs.clear()
-            for asset_config in comp_data['asset_patterns']:
+            for asset_config in comp_data.get('asset_patterns', []):
                 pattern = asset_config.get('pattern', '')
                 item_id = self.gui.editor_assets_list.insert('', END, values=(pattern,))
-                self.temp_asset_configs[item_id] = asset_config
+                self.temp_asset_configs[item_id] = copy.deepcopy(asset_config)
+        self._baseline = self._form_snapshot()
 
     def on_asset_selection_change(self, event):
         """Handle asset pattern selection and load its processing steps"""
+        if self.gui.editor_source_type.get() == "direct_url":
+            return
         selected = self.gui.editor_assets_list.selection()
         if not selected:
             self.selected_asset_item = None
@@ -867,15 +959,19 @@ class ComponentEditor:
                 action = step.get('action', 'N/A')
                 details = ', '.join([f"{k}='{v}'" for k, v in step.items() if k != 'action'])
                 display = f"{action}: {details}" if details else action
-                self.gui.editor_steps_list.insert('', END, values=(display,))
+                item = self.gui.editor_steps_list.insert('', END, values=(display,))
+                self._step_values[item] = copy.deepcopy(step)
 
     def clear_steps_list(self):
         """Clear the processing steps list"""
+        self._step_values.clear()
         for item in self.gui.editor_steps_list.get_children():
             self.gui.editor_steps_list.delete(item)
 
     def clear_form(self):
         """Clear all fields in the editor form."""
+        self._invalidate_repo_scan()
+        self._scan_metadata = None
         self.gui.editor_id.config(state=NORMAL)
         self.gui.editor_id.delete(0, END)
         self.gui.editor_name.delete(0, END)
@@ -896,12 +992,8 @@ class ComponentEditor:
 
     def add_new_component(self):
         """Add new component with proper initialization"""
-        # Check if there are unsaved changes
-        if self.current_selection:
-            if not self.gui.show_custom_confirm("Unsaved Changes",
-                                                "You may have unsaved changes. Continue to add new component?",
-                                                yes_text=tr("Continue")):
-                return
+        if not self.confirm_leave():
+            return
 
         self.current_selection = None
         if self.gui.editor_listbox.selection():
@@ -914,6 +1006,7 @@ class ComponentEditor:
         self.gui.editor_source_type.set('github_release')
         self.gui.editor_source_type.event_generate('<<ComboboxSelected>>')
 
+        self._baseline = self._form_snapshot()
         self.gui.editor_id.focus_set()
         self.gui.show_custom_info("Add New Component",
                                  "Form cleared. Enter a unique Component ID and fill in the details, then click 'Save Changes'.",
@@ -925,27 +1018,27 @@ class ComponentEditor:
             self.gui.show_custom_info("No Selection", "Please select a component to delete.")
             return
         
+        if not self.confirm_leave():
+            return
         comp_name = self.gui.components_data[self.current_selection].get('name', self.current_selection)
         if not self.gui.show_custom_confirm("Confirm Delete", f"Are you sure you want to permanently delete '{comp_name}'?",
                                             yes_text=tr("Delete"), style="danger"):
             return
 
         # Delete from data
-        del self.gui.components_data[self.current_selection]
-        
-        # Save to file
-        self.gui.save_components_file()
+        candidate = dict(self.gui.components_data)
+        del candidate[self.current_selection]
+        if not self.gui.save_components_file(candidate):
+            return
 
         # Refresh UI
-        self.current_selection = None
-        self.clear_form()
+        self.reset_form()
         self.gui.reload_components(show_info=False) # Reload all lists
         self.gui.show_custom_info("Deleted", f"'{comp_name}' has been deleted.")
     
     def save_changes(self):
         """Save component changes with enhanced validation"""
         comp_id_entry = self.gui.editor_id
-        comp_id_entry.config(state=NORMAL)
         comp_id = comp_id_entry.get().strip()
         try:
             if "/" in relative_name(comp_id):
@@ -970,7 +1063,7 @@ class ComponentEditor:
             return
 
         # If it's a new component, check if ID already exists
-        if is_new_component and comp_id in self.gui.components_data:
+        if any(k.casefold() == comp_id.casefold() and k != self.current_selection for k in self.gui.components_data):
             self.gui.show_custom_info("Validation Error",
                                      f"Component ID '{comp_id}' already exists. Please choose a unique ID.",
                                      width=450)
@@ -1007,13 +1100,7 @@ class ComponentEditor:
                 return
             repo_value = url
 
-            # Extract version from URL (e.g., .../658/DBI.nro -> "658")
-            import re
-            version_match = re.search(r'/(\d+(?:\.\d+)*)/[^/]+$', url)
-            if version_match:
-                extracted_version = version_match.group(1)
-            else:
-                extracted_version = "N/A"
+            extracted_version = "N/A"  # A direct URL does not attest a release tag.
         else:  # github_release
             repo = self._parse_github_repo(self.gui.editor_repo.get())
             if not repo:
@@ -1022,9 +1109,6 @@ class ComponentEditor:
                                           width=460)
                 comp_id_entry.config(state=DISABLED if not is_new_component else NORMAL)
                 return
-            self.gui.editor_repo.delete(0, END)
-            self.gui.editor_repo.insert(0, repo)
-
             if not self.gui.editor_assets_list.get_children():
                 self.gui.show_custom_info("Missing Asset Pattern",
                                           "Please add at least one asset pattern.")
@@ -1036,20 +1120,36 @@ class ComponentEditor:
         # Collect data from form
         # Preserve existing asset_info or create new one
         existing_component_data = self.gui.components_data.get(self.current_selection or comp_id, {})
-        existing_asset_info = existing_component_data.get('asset_info', {})
+        existing_asset_info = copy.deepcopy(existing_component_data.get('asset_info', {}))
 
-        # Update version in asset_info if extracted from direct URL
-        if extracted_version:
-            existing_asset_info['version'] = extracted_version
+        if repo_value != existing_component_data.get("repo") or source_type != existing_component_data.get("source_type"):
+            for key in ("version", "available_version", "available_published", "last_download"):
+                existing_asset_info.pop(key, None)
+        if source_type == "direct_url" and extracted_version and "version" not in existing_asset_info:
+            existing_asset_info["version"] = "N/A"
+        scan = getattr(self, "_scan_metadata", None)
+        if source_type == "github_release" and scan and scan[0] == repo_value.casefold():
+            existing_asset_info["available_version"] = scan[1]
+            existing_asset_info["available_published"] = scan[2]
 
-        new_data = {
+        description = self.gui.editor_description.get("1.0", END).strip()
+        new_data = copy.deepcopy(existing_component_data)
+        new_data.update({
             "name": comp_name,
             "category": category,
-            "description": self.gui.editor_description.get('1.0', END).strip(),
+
             "source_type": source_type,
             "repo": repo_value,
             "asset_info": existing_asset_info
-        }
+        })
+        if is_new_component or self._baseline[1].strip() != description:
+            old_desc = new_data.get("description")
+            if isinstance(old_desc, dict):
+                target = old_desc.get("descriptions", old_desc)
+                if isinstance(target, dict):
+                    target["en"] = description
+            else:
+                new_data["description"] = description
         if existing_component_data.get('component_extras'):
             new_data['component_extras'] = existing_component_data.get('component_extras', [])
 
@@ -1091,12 +1191,20 @@ class ComponentEditor:
             processing_steps = []
             for item_id in self.gui.editor_steps_list.get_children():
                 step_str = self.gui.editor_steps_list.item(item_id, 'values')[0]
-                processing_steps.append(self._parse_step_string(step_str))
-            new_data['asset_patterns'] = [{
-                'pattern': 'not_applicable',
-                'processing_steps': processing_steps
-            }]
+                processing_steps.append(copy.deepcopy(self._step_values[item_id]) if item_id in self._step_values else self._parse_step_string(step_str))
+            old_assets = existing_component_data.get("asset_patterns", [])
+            old_asset = copy.deepcopy(old_assets[0]) if old_assets and existing_component_data.get("source_type") == "direct_url" else {}
+            if self._baseline[3] == self._form_snapshot()[3] and old_asset:
+                processing_steps = old_asset["processing_steps"]
+            old_asset.update(pattern="not_applicable", processing_steps=processing_steps)
+            new_data["asset_patterns"] = [old_asset]
 
+        try:
+            validate_component(comp_id, new_data)
+        except ValueError as exc:
+            self.gui.show_custom_info("Validation Error", str(exc))
+            return False
+        candidate = dict(self.gui.components_data)
         # If we are renaming a component (ID changed), we need to remove the old one
         if not is_new_component and comp_id != self.current_selection:
             if not self.gui.show_custom_confirm("Confirm ID Change",
@@ -1105,13 +1213,14 @@ class ComponentEditor:
                                                 yes_text=tr("Yes, Change ID")):
                 comp_id_entry.config(state=DISABLED)
                 return
-            del self.gui.components_data[self.current_selection]
+            del candidate[self.current_selection]
 
         # Update the main data dictionary
-        self.gui.components_data[comp_id] = new_data
+        candidate[comp_id] = copy.deepcopy(new_data)
 
         # Save to file
-        self.gui.save_components_file()
+        if not self.gui.save_components_file(candidate):
+            return False
 
         # Refresh UI
         self.current_selection = comp_id  # Update current selection to new ID
@@ -1123,8 +1232,10 @@ class ComponentEditor:
             self.gui.editor_listbox.focus(comp_id)
             self.gui.editor_listbox.see(comp_id)
 
+        self.load_component_to_form(comp_id)
         comp_id_entry.config(state=DISABLED)
         self.gui.show_custom_info("Saved", f"Changes for '{new_data['name']}' have been saved to components.json.")
+        return True
 
     def _parse_step_string(self, step_str):
         """Convert a display string back into a step dictionary with robust error handling."""
@@ -1229,7 +1340,7 @@ class ComponentEditor:
 
         item_id = selected[0]
         step_str = self.gui.editor_steps_list.item(item_id, 'values')[0]
-        step_dict = self._parse_step_string(step_str)
+        step_dict = copy.deepcopy(self._step_values[item_id]) if item_id in self._step_values else self._parse_step_string(step_str)
         self._show_step_dialog(step_to_edit=step_dict, item_id=item_id)
 
     def remove_step(self):
@@ -1279,7 +1390,7 @@ class ComponentEditor:
         ttk.Label(form_frame, text=tr("Action:"), font=('TkDefaultFont', 9, 'bold')).pack(pady=(5, 2), anchor=W)
         action_var = ttk.StringVar()
         action_combo = ttk.Combobox(form_frame, textvariable=action_var, width=40, state='readonly')
-        action_combo['values'] = ['unzip_to_root', 'unzip_to_path', 'copy_file', 'copy_file_to_auto_folder', 'find_and_rename', 'delete_file', 'find_and_copy', 'unzip_subfolder_to_path']
+        action_combo['values'] = ACTIONS
         action_combo.pack(pady=(0, 10), fill=X)
 
         if step_to_edit:
@@ -1387,13 +1498,22 @@ class ComponentEditor:
                 self.gui.show_custom_info("Missing Action", "Please select an action.", parent=step_dialog)
                 return
 
-            step_dict = {'action': action}
+            step_dict = copy.deepcopy(step_to_edit) if is_edit and step_to_edit.get("action") == action else {}
+            step_dict["action"] = action
 
             # Collect field values
             for key, widget in field_widgets.items():
                 value = widget.get().strip()
                 if value:
                     step_dict[key] = value
+                else:
+                    step_dict.pop(key, None)
+
+            try:
+                validate_step(step_dict)
+            except SafetyError as exc:
+                self.gui.show_custom_info("Validation Error", str(exc), parent=step_dialog)
+                return
 
             # Format for display
             details = ', '.join([f"{k}='{v}'" for k, v in step_dict.items() if k != 'action'])
@@ -1402,8 +1522,10 @@ class ComponentEditor:
             # Update or add step
             if is_edit and item_id:
                 self.gui.editor_steps_list.item(item_id, values=(display_str,))
+                self._step_values[item_id] = step_dict
             else:
-                self.gui.editor_steps_list.insert('', END, values=(display_str,))
+                step_id = self.gui.editor_steps_list.insert('', END, values=(display_str,))
+                self._step_values[step_id] = step_dict
 
             # Update the asset config in temp storage (only for multi-asset mode)
             if self.selected_asset_item:
@@ -1425,7 +1547,7 @@ class ComponentEditor:
         steps = []
         for step_item in self.gui.editor_steps_list.get_children():
             step_str = self.gui.editor_steps_list.item(step_item, 'values')[0]
-            step_dict = self._parse_step_string(step_str)
+            step_dict = copy.deepcopy(self._step_values[step_item]) if step_item in self._step_values else self._parse_step_string(step_str)
             steps.append(step_dict)
 
         # Update temp storage
@@ -1478,10 +1600,8 @@ class ComponentEditor:
                 processing_steps = asset_to_edit.get('processing_steps', [])
 
             # Create asset config
-            asset_config = {
-                'pattern': pattern,
-                'processing_steps': processing_steps
-            }
+            asset_config = copy.deepcopy(self.temp_asset_configs.get(item_id, asset_to_edit or {}))
+            asset_config.update(pattern=pattern, processing_steps=processing_steps)
 
             # Update or add to the assets list
             if item_id:

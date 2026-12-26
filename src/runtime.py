@@ -7,6 +7,7 @@ import copy
 import hashlib
 import json
 
+from src.catalog import ordered_catalog, validate_ids, validate_component
 from src.safety import SafetyError, confined, load_json, write_json
 
 SERVICE = "Switch Pack Manager"
@@ -28,7 +29,7 @@ def app_data_dir():
 
 def normalize_catalog(data):
     """Convert legacy asset fields without changing component IDs or choices."""
-    if not isinstance(data, dict) or not data:
+    if not isinstance(data, dict):
         raise SafetyError("Invalid component catalog.")
     result = copy.deepcopy(data)
     for key, component in result.items():
@@ -62,7 +63,8 @@ def normalize_catalog(data):
                     or not asset["pattern"] or not isinstance(asset.get("processing_steps"), list)
                     or any(not isinstance(step, dict) for step in asset["processing_steps"])):
                 raise SafetyError(f"Invalid asset configuration: {key}")
-    return result
+    validate_ids(result)
+    return ordered_catalog(result)
 
 
 def _catalog_digest(data):
@@ -103,7 +105,11 @@ def apply_catalog_update(source, preview, selected_ids, root=None):
         raise SafetyError("Selection includes a component outside the reviewed updates.")
     if selected:
         for key in selected:
+            if incoming[key].get("source_type"):
+                validate_component(key, incoming[key])
             local[key] = incoming[key]
+        validate_ids(local)
+        local = ordered_catalog(local)
         write_json(path, local)
     return local
 
@@ -136,7 +142,7 @@ def prepare_data(source):
         else:
             existing = load_json(dst)
             normalized = normalize_catalog(existing)
-            if normalized != existing:
+            if normalized != existing or list(normalized) != list(existing):
                 write_json(dst, normalized)
     extras = confined(root, "assets/component_extras")
     if not extras.exists():

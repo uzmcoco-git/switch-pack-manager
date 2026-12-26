@@ -308,7 +308,7 @@ class PackManager:
         try:
             store = self._store()
             names = ["atmosphere", "sept", "bootloader", "config", "switch", "exosphere.ini",
-                     "manifest.json", "trash.json", "HATS_VERSION.txt"]
+                     "manifest.json", "trash.json", "HATS_VERSION.txt", "component_version.txt"]
             names += [p.name for p in store.root.glob("HATS-*.txt") if p.is_file()]
             names = [n for n in names if card_path(store.root, n).exists()]
             if not names:
