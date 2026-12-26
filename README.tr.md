@@ -17,15 +17,15 @@ Linux ve macOS için grafik arayüzlü Nintendo Switch homebrew paket oluşturuc
 | Manager | Mevcut HATS paketlerini indir, bağlı SD kartı seç, doğrulama ve yerel yedek sonrası kur, bileşenleri listele/kaldır/geri yükle ve kayıtlı yedeği geri yükle. |
 | Extra Config | Mevcut sysMMC bağlantı seçeneklerini, Hekate önyükleme girişlerini ve USB 3.0 ayarlarını yönet; değişikliklerden önce yedek al. |
 
-Bileşene ait ekstra dosyalar korunmuştur. Kullanılmayan Windows paketleme başlatıcısı ve eski global skeleton ZIP düzenleyicisi/yedek mekanizması kaldırılmıştır. Katalog kullanıcıya ait veri dizinine kopyalanır; düzenleme kaynak kodu klasörünü değiştirmez.
+35 bileşen tanımı ve bileşene ait ekstra dosyalar korunmuştur. Eski tekli dosya tanımları yerel seçimleri değiştirmeden yeni liste biçimine taşınır. Kullanılmayan Windows paketleme başlatıcısı ve eski global skeleton ZIP düzenleyicisi/yedek mekanizması kaldırılmıştır. Katalog kullanıcıya ait veri dizinine kopyalanır; düzenleme kaynak kodu klasörünü değiştirmez.
 
-Yasal şekilde edinilen firmware için indirme kontrolü korunmuştur; uygulama Nintendo firmware'ini kendi içinde bulundurmaz. Sadece indirme ve kullanma yetkinizin olduğu yazılımları ve kaynakları kullanın.
+Firmware bölümü korunmuş, aynı doğrulamalı indirme motoruna bağlanmıştır. Firmware ayrı klasöre kaydedilir ve otomatik olarak paket şeklinde kurulmaz. Uygulama Nintendo firmware'i içermez; yalnızca kullanma yetkiniz olan yazılım ve kaynakları kullanın.
 
 ## Gereksinimler
 
 - Python 3.11+ ve Tk destekli Linux veya macOS.
 - Grafik masaüstü oturumu ve bileşen indirmek için internet erişimi.
-- Kurulum için yazılabilir, bağlı SD kart; uygulama root/sudo kullanmaz.
+- Kurulum için bağlı kökte yazılabilir, çıkarılabilir FAT32/exFAT SD kart; belirsiz, sistem ve desteklenmeyen bağlama konumları reddedilir. Uygulama root/sudo kullanmaz.
 - İndirme hazırlığı ve yedekler için ana bilgisayarda boş alan.
 - İsteğe bağlı işletim sistemi kimlik bilgisi kasası (macOS Keychain veya Linux Secret Service/KWallet).
 
@@ -55,7 +55,7 @@ chmod +x launch.sh
 ./launch.sh
 ```
 
-Başlatıcı kullanıcıya özel sanal ortam oluşturur, sabitlenmiş bağımlılıkları kurar ve GUI'yi açar. Sistem paketlerini kurmaz. Varsayılan dışı Python yorumlayıcısı için başlatmadan önce `PYTHON=/path/to/python3` ayarlayın.
+Başlatıcı kullanıcıya özel sanal ortam oluşturur, sabitlenmiş bağımlılıkları kurar ve GUI'yi açar. Ayarlar → Dil menüsünden İngilizce veya Türkçe seçip uygulamayı yeniden başlatın. Teknik günlükler, bileşen kimlikleri ve kaynak bilgileri orijinal biçimlerini korur. Sistem paketlerini kurmaz. Varsayılan dışı Python yorumlayıcısı için başlatmadan önce `PYTHON=/path/to/python3` ayarlayın.
 
 Eski yerel HATSKitPro kurulumunu taşımak için `components.json`, `presets.json` ve `assets/component_extras/` dosyalarının ayrı kopyasını saklayın, ilk başlatmadan sonra bunları yeni kullanıcı veri dizinine kopyalayın. Bileşen ekstra kaynak yolları bileşen klasörlerine göreli olmalıdır. Eski `config.json` dosyasından düz metin PAT kopyalamayın. Özel legacy skeleton önce bileşen ekstralarına taşınmalıdır.
 
@@ -66,6 +66,15 @@ Eski yerel HATSKitPro kurulumunu taşımak için `components.json`, `presets.jso
 3. **Manager:** SD kartın **bağlama kökünü** seçin (örneğin Fedora'da `/run/media/USER/CARD`, macOS'ta `/Volumes/CARD`). Geçerli yerel paket ZIP'ini seçin ve kurulum onayını inceleyin. Kurulum arşivi hazırlayıp denetler, sonra yazmadan önce etkilenen dosyaları yedekler. Manager, yönetilen dosyaların elle yedeğini alabilir; bileşenleri Trash'e taşıyabilir ve gerçek yedek dosyalarını geri yükleyebilir.
 4. **Extra Config:** kartınızı seçin, ayarları inceleyin ve tam hedefi onaylayın. Yapılandırma değişikliğinden önce yedek oluşturulur. Uygulama konsol güvenliğini garanti edemez veya çevrimiçi hizmet yasaklarını önleyemez.
 
+### v0.2.0 yenilikleri
+
+- Yerleşik **Minimal**, **Standard** ve **Custom** profilleri; kullanıcı profillerinin üzerine yazılmaz.
+- Dosya → Katalog Güncellemelerini İncele, değişen tanımları gösterir ve eklenecek/değiştirilecek tanımları seçtirir. Seçilmeyen yerel kayıtlar ve özel ekstralar korunur.
+- Yönetici → Karşılaştır / Önizle salt okunurdur: çıkarılabilir aygıtı, kapasiteyi, bileşen sürümlerini, eklenecek/değişen/değişmeyen/kaldırılacak dosyaları, çakışmaları ve yedek alanını inceleyin. Yazmadan önce değişiklikler yeniden kontrol edilir.
+- İptal, bütünlük kontrolü, doğrulanmış önbellek kullanımı sunan ortak indirme motoru ve Ayarlar → İndirme Önbelleği altında onaylı yalnızca önbellek temizliği. Firmware ayrı kaydedilir, HATS paketi olarak seçilmez.
+- İşlem Geçmişi sınırlı yerel işlem, durum, zaman ve adet kaydı tutar; token, kart kimliği veya özel yol saklamaz.
+- Yardım → Uygulama Güncellemesini Kontrol Et, ön sürümler dahil resmi proje yayınlarını kontrol eder; güncellemeyi otomatik kurmaz.
+
 ### Dosya işleme adımları
 
 Orijinal işleme motoru `unzip_to_root`, `unzip_to_path`, `unzip_subfolder_to_path` (jokerli alt klasör seçimi dahil), `copy_file`, `copy_file_to_auto_folder`, `find_and_rename`, `find_and_copy` ve `delete_file` işlemlerini destekler. Yollar pakete göredir; mutlak yollar, dizin dışına çıkma, sembolik bağlantılar, çakışan arşiv adları ve aşırı büyük arşivler reddedilir.
@@ -74,7 +83,7 @@ Orijinal işleme motoru `unzip_to_root`, `unzip_to_path`, `unzip_subfolder_to_pa
 
 - Linux: `${XDG_DATA_HOME:-$HOME/.local/share}/SwitchPackManager`
 - macOS: `~/Library/Application Support/SwitchPackManager`
-- Ayarlar, hazır seçimler, katalog ve ekstra dosyalar burada `downloads/`, `backups/` ve `venv/` ile birlikte tutulur.
+- Ayarlar, hazır seçimler, katalog ve ekstra dosyalar burada `downloads/`, `cache/`, `operation-history.json`, `backups/` ve `venv/` ile birlikte tutulur.
 - GitHub PAT isteğe bağlıdır ve varsayılan olarak yalnızca oturum için geçerlidir. Desteklenen yerel kimlik bilgisi kasası varsa açıkça seçerek token'ı orada saklayabilirsiniz. JSON'a yeni düz metin PAT yazılmaz.
 - ZIP/7z girişleri çıkarılmadan önce denetlenir; GitHub API sağladığında dosya boyutu ve SHA-256 doğrulanır. Yayımlanmış sağlama toplamı olmayan doğrudan kaynaklar kriptografik olarak doğrulanmış değildir.
 - Uygulama SD yazma işlemlerinde sistem/ev köklerini ve normal klasörleri reddeder; seçilen bağlı kartı doğrular, Nintendo ve emuMMC verilerini korur ve kart dışında yedek kullanır. Tam SD kart imajı alma aracı değildir.

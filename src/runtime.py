@@ -3,8 +3,11 @@ from pathlib import Path
 import os
 import platform
 import shutil
+import copy
+import hashlib
+import json
 
-from src.safety import SafetyError, confined
+from src.safety import SafetyError, confined, load_json, write_json
 
 SERVICE = "Switch Pack Manager"
 ACCOUNT = "GitHub PAT"
@@ -23,6 +26,103 @@ def app_data_dir():
     return root
 
 
+def normalize_catalog(data):
+    """Convert legacy asset fields without changing component IDs or choices."""
+    if not isinstance(data, dict) or not data:
+        raise SafetyError("Invalid component catalog.")
+    result = copy.deepcopy(data)
+    for key, component in result.items():
+        if not isinstance(key, str) or not isinstance(component, dict):
+            raise SafetyError("Invalid component entry.")
+        legacy = "asset_pattern" in component or "processing_steps" in component
+        if legacy:
+            pattern = component.get("asset_pattern")
+            if not pattern and component.get("source_type") == "direct_url":
+                pattern = "not_applicable"
+            if not pattern:
+                raise SafetyError(f"Missing legacy asset pattern: {key}")
+            converted = [{"pattern": pattern,
+                          "processing_steps": component.get("processing_steps", [])}]
+            if "asset_patterns" in component and component["asset_patterns"] != converted:
+                raise SafetyError(f"Conflicting asset formats: {key}; review before migration.")
+            component["asset_patterns"] = converted
+            component.pop("asset_pattern", None)
+            component.pop("processing_steps", None)
+        assets = component.get("asset_patterns")
+        # Retain incomplete user-only drafts; the editor can complete them.
+        # Do not coerce or overwrite unknown draft fields during migration.
+        if assets is None and not legacy and not component.get("source_type"):
+            continue
+        if not isinstance(assets, list) or not assets:
+            raise SafetyError(f"Missing asset patterns: {key}")
+        if component.get("source_type") == "direct_url" and len(assets) != 1:
+            raise SafetyError(f"Direct URL requires exactly one asset: {key}")
+        for asset in assets:
+            if (not isinstance(asset, dict) or not isinstance(asset.get("pattern"), str)
+                    or not asset["pattern"] or not isinstance(asset.get("processing_steps"), list)
+                    or any(not isinstance(step, dict) for step in asset["processing_steps"])):
+                raise SafetyError(f"Invalid asset configuration: {key}")
+    return result
+
+
+def _catalog_digest(data):
+    encoded = json.dumps(data, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def _catalogs(source, root):
+    path = confined(Path(root), "components.json")
+    local = normalize_catalog(load_json(path))
+    incoming = normalize_catalog(load_json(confined(Path(source), "components.json")))
+    return path, local, incoming
+
+
+def preview_catalog_update(source, root=None):
+    """Compare bundled catalog with local; no writes and no automatic replacements."""
+    _, local, incoming = _catalogs(source, root or app_data_dir())
+    return {
+        "added": sorted(incoming.keys() - local.keys()),
+        "changed": sorted(key for key in local.keys() & incoming.keys() if local[key] != incoming[key]),
+        "local_only": sorted(local.keys() - incoming.keys()),
+        "unchanged": sorted(key for key in local.keys() & incoming.keys() if local[key] == incoming[key]),
+        "local_digest": _catalog_digest(local),
+        "source_digest": _catalog_digest(incoming),
+    }
+
+
+def apply_catalog_update(source, preview, selected_ids, root=None):
+    """Apply only explicitly reviewed additions/replacements, never delete locally."""
+    root = root or app_data_dir()
+    path, local, incoming = _catalogs(source, root)
+    if (preview.get("local_digest") != _catalog_digest(local)
+            or preview.get("source_digest") != _catalog_digest(incoming)):
+        raise SafetyError("Catalog changed since preview. Review the update again.")
+    selected = set(selected_ids)
+    allowed = {key for key, value in incoming.items() if local.get(key) != value}
+    if not selected <= allowed:
+        raise SafetyError("Selection includes a component outside the reviewed updates.")
+    if selected:
+        for key in selected:
+            local[key] = incoming[key]
+        write_json(path, local)
+    return local
+
+
+def builtin_presets(catalog):
+    """Suggested component choices; never save or overwrite user selections."""
+    minimal = ("atmosphere", "hekate")
+    standard = (*minimal, "Daybreak", "90dns_tester", "jksv", "sphaira")
+    return {name: {"components": [key for key in ids if key in catalog],
+                   "manual_versions": {}}
+            for name, ids in (("Minimal", minimal), ("Standard", standard), ("Custom", ()))}
+
+
+def merge_builtin_presets(catalog, saved):
+    defaults = builtin_presets(catalog)
+    defaults.update(copy.deepcopy(saved))
+    return defaults
+
+
 def prepare_data(source):
     source = Path(source).resolve()
     root = app_data_dir()
@@ -32,7 +132,12 @@ def prepare_data(source):
     for item in ("components.json",):
         dst = confined(root, item)
         if not dst.exists():
-            shutil.copy2(source / item, dst)
+            write_json(dst, normalize_catalog(load_json(source / item)))
+        else:
+            existing = load_json(dst)
+            normalized = normalize_catalog(existing)
+            if normalized != existing:
+                write_json(dst, normalized)
     extras = confined(root, "assets/component_extras")
     if not extras.exists():
         extras.parent.mkdir(parents=True, exist_ok=True)

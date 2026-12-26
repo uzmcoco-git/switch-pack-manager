@@ -4,6 +4,7 @@ Post-Processor Module for HATSKit Pro v2.0.2
 Handles post-extraction configuration of exosphere.ini and hosts files
 Based on HATSIFY's main.c functionality
 """
+from src.i18n import tr
 
 import os
 from pathlib import Path
@@ -348,7 +349,7 @@ class PostProcessor:
                 raise SafetyError("Hekate and system settings files must already exist.")
             if not self.gui.show_custom_confirm("Apply settings",
                 f"Apply configuration to {store.root}? All affected files will be backed up first.",
-                yes_text="Backup and apply", width=490, height=300):
+                yes_text=tr("Backup and apply"), width=490, height=300):
                 return False
             backup = store.capture([p.relative_to(store.root).as_posix() for p in paths.values()], "settings")
             try:

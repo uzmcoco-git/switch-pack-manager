@@ -1,6 +1,22 @@
 # Changelog / Değişiklik Günlüğü
 
-## 0.1.0 — Candidate / Aday
+## 0.2.0 — Candidate / Aday
+
+### English
+- Unified HATS and firmware download code; removed label-dependent button routing.
+- Renamed the app entry point; preserved all 35 components and upstream attribution, migrated the asset schema, added reviewed catalog updates and non-overwriting preset profiles.
+- Removable FAT32/exFAT device validation, read-only package/version/file/space comparison, pre-write recheck, bounded local history.
+- Verified cache, progress and cancellation; firmware saves separately; manual release update checks.
+- English/Turkish UI selection; technical identifiers and logs remain unchanged. Physical tests pending.
+
+### Türkçe
+- HATS ve firmware indirme kodu birleştirildi; etiket metnine bağlı buton yönlendirmeleri kaldırıldı.
+- Giriş dosyası yeniden adlandırıldı; 35 bileşen ve kaynak atıfları korundu, dosya şeması taşındı, incelemeli katalog güncellemesi ve üzerine yazmayan hazır profiller eklendi.
+- Çıkarılabilir FAT32/exFAT aygıt doğrulaması, salt okunur paket/sürüm/dosya/alan karşılaştırması, yazma öncesi kontrol ve sınırlı yerel geçmiş.
+- Doğrulanmış önbellek, ilerleme ve iptal; firmware ayrı kaydedilir; manuel sürüm kontrolü.
+- İngilizce/Türkçe arayüz seçimi; teknik kimlikler ve günlükler değişmedi. Fiziksel testler bekliyor.
+
+## 0.1.0 — Pre-release / Ön sürüm
 
 ### English
 - Linux/macOS-only graphical adaptation of HATSKitPro 2.0.2; four tabs and the component catalog retained.

@@ -22,7 +22,10 @@ import hashlib
 import fnmatch
 import re
 from src.safety import SafetyError, relative_name, confined, pack_target, extract_zip, extract_7z, zip_entries, checked_tree, write_json
-from src.network import open_https
+from src.network import open_https, checked_url
+from src.downloads import download_file, DownloadError, DownloadCancelled
+from src.i18n import tr
+from src.operations import OperationHistory
 
 
 class PackBuilder:
@@ -86,34 +89,20 @@ class PackBuilder:
         # Double-click to edit version
         self.gui.builder_list.bind('<Double-Button-1>', self.on_version_double_click)
 
-        # Get button references and connect commands
-        # We need to find the buttons in the UI and connect them
-        builder_buttons = self.gui.builder_tab.winfo_children()
         self._connect_builder_buttons()
-    
+
     def _connect_builder_buttons(self):
-        """Find and connect builder tab buttons"""
-        # This connects the button commands after UI creation
-        def find_buttons(widget):
-            for child in widget.winfo_children():
-                if isinstance(child, ttk.Button):
-                    text = child.cget('text')
-                    if text == "Select All":
-                        child.config(command=self.builder_select_all)
-                    elif text == "Clear Selection":
-                        child.config(command=self.builder_clear_selection)
-                    elif text == "Fetch Versions":
-                        child.config(command=self.fetch_github_versions)
-                        self.fetch_button = child # Store reference
-                    elif text == "View Details":
-                        child.config(command=self.show_component_details)
-                    elif text == "Build Pack":
-                        child.config(command=self.build_pack)
-                    elif text == "Load Preset":
-                        child.config(command=self.load_builder_preset)
-                find_buttons(child)
-        
-        find_buttons(self.gui.builder_tab)
+        """Bind actions by stable widget reference, not translated button text."""
+        for attr, handler in (
+            ("builder_select_all_button", self.builder_select_all),
+            ("builder_clear_selection_button", self.builder_clear_selection),
+            ("builder_fetch_versions_button", self.fetch_github_versions),
+            ("builder_view_details_button", self.show_component_details),
+            ("builder_build_pack_button", self.build_pack),
+            ("builder_load_preset_button", self.load_builder_preset),
+        ):
+            getattr(self.gui, attr).config(command=handler)
+        self.fetch_button = self.gui.builder_fetch_versions_button
 
     def on_version_double_click(self, event):
         """Handle double-click on component to edit manual version"""
@@ -137,7 +126,7 @@ class PackBuilder:
     def show_version_input_dialog(self, comp_id, comp_data):
         """Show dialog to input manual version for a component"""
         dialog = ttk.Toplevel(self.gui.root)
-        dialog.title(f"Set Version - {comp_data['name']}")
+        dialog.title(tr(f"Set Version - {comp_data['name']}"))
         dialog.geometry("500x350")
         dialog.transient(self.gui.root)
         dialog.grab_set()
@@ -145,17 +134,17 @@ class PackBuilder:
         info_frame = ttk.Frame(dialog, padding=20)
         info_frame.pack(fill=BOTH, expand=True)
 
-        ttk.Label(info_frame, text=f"Component: {comp_data['name']}",
+        ttk.Label(info_frame, text=tr(f"Component: {comp_data['name']}"),
                   font=('TkDefaultFont', 10, 'bold')).pack(pady=(0, 10))
 
-        ttk.Label(info_frame, text="Enter a specific version to download (e.g., v1.7.1, 6.2.0)\n"
-                                   "Leave empty to fetch the latest version automatically.",
+        ttk.Label(info_frame, text=tr("Enter a specific version to download (e.g., v1.7.1, 6.2.0)\n"
+                                   "Leave empty to fetch the latest version automatically."),
                   wraplength=450).pack(pady=(0, 15))
 
         # Current manual version
         current_manual = self.gui.manual_versions.get(comp_id, "")
 
-        ttk.Label(info_frame, text="Version:").pack(anchor=W)
+        ttk.Label(info_frame, text=tr("Version:")).pack(anchor=W)
         version_entry = ttk.Entry(info_frame, width=30)
         version_entry.pack(fill=X, pady=5)
         version_entry.insert(0, current_manual)
@@ -164,7 +153,7 @@ class PackBuilder:
         # Info about current version
         fetched_version = comp_data.get('asset_info', {}).get('version', 'N/A')
         if fetched_version != 'N/A':
-            ttk.Label(info_frame, text=f"Latest fetched version: {fetched_version}",
+            ttk.Label(info_frame, text=tr(f"Latest fetched version: {fetched_version}"),
                       font=('TkDefaultFont', 8), bootstyle="secondary").pack(pady=(5, 0))
 
         button_frame = ttk.Frame(info_frame)
@@ -189,11 +178,11 @@ class PackBuilder:
             self.update_builder_preview()
             dialog.destroy()
 
-        ttk.Button(button_frame, text="Save", command=save_version,
+        ttk.Button(button_frame, text=tr("Save"), command=save_version,
                    bootstyle="primary").pack(side=LEFT, padx=5)
-        ttk.Button(button_frame, text="Clear", command=clear_version,
+        ttk.Button(button_frame, text=tr("Clear"), command=clear_version,
                    bootstyle="warning").pack(side=LEFT, padx=5)
-        ttk.Button(button_frame, text="Cancel", command=dialog.destroy,
+        ttk.Button(button_frame, text=tr("Cancel"), command=dialog.destroy,
                    bootstyle="secondary").pack(side=LEFT, padx=5)
 
         self.gui.center_window(dialog)
@@ -433,7 +422,7 @@ class PackBuilder:
 
         # Update label
         count = len(selected)
-        self.gui.selection_label.config(text=f"Selected: {count} components")
+        self.gui.selection_label.config(text=tr(f"Selected: {count} components"))
     
     def builder_select_all(self):
         """Select all visible components"""
@@ -496,7 +485,7 @@ class PackBuilder:
         
         # Create details window
         details_window = ttk.Toplevel(self.gui.root)
-        details_window.title("Component Details")
+        details_window.title(tr("Component Details"))
         details_window.geometry("700x500")
         details_window.transient(self.gui.root)
         
@@ -507,10 +496,10 @@ class PackBuilder:
         tree = ttk.Treeview(table_frame, columns=('Name', 'Version', 'Category', 'Description'),
                               show='headings', bootstyle="primary")
         
-        tree.heading('Name', text='Component Name')
-        tree.heading('Version', text='Version')
-        tree.heading('Category', text='Category')
-        tree.heading('Description', text='Description')
+        tree.heading('Name', text=tr('Component Name'))
+        tree.heading('Version', text=tr('Version'))
+        tree.heading('Category', text=tr('Category'))
+        tree.heading('Description', text=tr('Description'))
         
         tree.column('Name', width=150)
         tree.column('Version', width=80)
@@ -536,7 +525,7 @@ class PackBuilder:
                                           desc))
         
         # Close button
-        ttk.Button(details_window, text="Close", command=details_window.destroy,
+        ttk.Button(details_window, text=tr("Close"), command=details_window.destroy,
                    bootstyle="secondary").pack(pady=10)
 
         # Center the window using the main GUI's helper
@@ -544,6 +533,9 @@ class PackBuilder:
 
     def build_pack(self):
         """Build the HATS pack"""
+        if self._build_busy:
+            self.gui.show_custom_info("Build Busy", "Wait for the current build to finish or cancel it.")
+            return
         selected = self.gui.builder_list.selection()
         if not selected:
             self.gui.show_custom_info("No Selection", "Please select at least one component to build.")
@@ -555,7 +547,7 @@ class PackBuilder:
         initial_file = f"HATS-{date_str}-building.zip"
 
         output_file = filedialog.asksaveasfilename(
-            title="Save HATS Pack",
+            title=tr("Save HATS Pack"),
             defaultextension=".zip",
             filetypes=[("ZIP files", "*.zip"), ("All files", "*.*")],
             initialfile=initial_file
@@ -584,13 +576,13 @@ class PackBuilder:
 
         # Create progress window
         progress_window = ttk.Toplevel(self.gui.root)
-        progress_window.title("Fetching Versions")
+        progress_window.title(tr("Fetching Versions"))
         progress_window.geometry("600x650")
         progress_window.transient(self.gui.root)
         progress_window.grab_set()
         self.gui.center_window(progress_window)
 
-        ttk.Label(progress_window, text="Fetching latest component versions...",
+        ttk.Label(progress_window, text=tr("Fetching latest component versions..."),
                   font=('TkDefaultFont', 10, 'bold')).pack(pady=10)
 
         progress = ttk.Progressbar(progress_window, mode='indeterminate', bootstyle="info")
@@ -601,7 +593,7 @@ class PackBuilder:
         log_text.pack(fill=BOTH, expand=True, padx=10, pady=10)
         log_text.config(state='disabled')
 
-        close_btn = ttk.Button(progress_window, text="Close", state=DISABLED,
+        close_btn = ttk.Button(progress_window, text=tr("Close"), state=DISABLED,
                                command=progress_window.destroy, bootstyle="primary")
         close_btn.pack(pady=10)
 
@@ -770,13 +762,13 @@ class PackBuilder:
     def show_build_progress(self, selected, output_file, build_comment="", preset_name=None):
         """Show build progress window"""
         progress_window = ttk.Toplevel(self.gui.root)
-        progress_window.title("Building Pack")
+        progress_window.title(tr("Building Pack"))
         progress_window.geometry("700x700")
         progress_window.transient(self.gui.root)
         progress_window.grab_set()
         self.gui.center_window(progress_window)
         
-        ttk.Label(progress_window, text="Building HATS Pack...",
+        ttk.Label(progress_window, text=tr("Building HATS Pack..."),
                   font=('TkDefaultFont', 10, 'bold')).pack(pady=10)
         
         progress = ttk.Progressbar(progress_window, length=100, mode='determinate', bootstyle="success")
@@ -786,27 +778,82 @@ class PackBuilder:
         log_text.pack(fill=BOTH, expand=True, padx=10, pady=10)
         log_text.config(state='disabled')
 
-        close_btn = ttk.Button(progress_window, text="Close", state=DISABLED,
+        close_btn = ttk.Button(progress_window, text=tr("Close"), state=DISABLED,
                                command=progress_window.destroy, bootstyle="primary")
         close_btn.pack(pady=10)
 
-        # Run build in a separate thread; the close button stays disabled until completed.
+        # Cancel applies only to temporary downloads/staging and ZIP creation,
+        # never to an installation or an SD-card transaction.
+        cancel_event = threading.Event()
+        finished = threading.Event()
+        committed = threading.Event()
+        commit_lock = threading.Lock()
+
+        def request_cancel():
+            with commit_lock:
+                if finished.is_set():
+                    progress_window.destroy()
+                    return
+                if committed.is_set():
+                    cancel_btn.config(state=DISABLED, text=tr("Finishing..."))
+                    return
+                cancel_event.set()
+            cancel_btn.config(state=DISABLED, text=tr("Cancelling..."))
+
+        cancel_btn = ttk.Button(progress_window, text=tr("Cancel Build"),
+                                command=request_cancel, bootstyle="warning")
+        cancel_btn.pack(pady=(0, 10))
         self._build_busy = True
-        progress_window.protocol("WM_DELETE_WINDOW", lambda: None)
-        def run_worker():
+        progress_window.protocol("WM_DELETE_WINDOW", request_cancel)
+
+        def finish_ui():
+            if progress_window.winfo_exists():
+                cancel_btn.config(state=DISABLED)
+                close_btn.config(state=NORMAL)
+                progress_window.protocol("WM_DELETE_WINDOW", progress_window.destroy)
+
+        def record(status, count=None):
             try:
-                self._worker_build_pack(selected, output_file, progress_window, log_text, progress, close_btn, build_comment, preset_name)
+                OperationHistory(Path.cwd()).record("build", status, count=count)
+            except (OSError, ValueError):
+                pass  # A history failure must not interrupt the build.
+
+        def run_worker():
+            record("started")
+            try:
+                self._worker_build_pack(selected, output_file, progress_window, log_text, progress, close_btn,
+                                        build_comment, preset_name, cancel_event=cancel_event,
+                                        committed=committed, commit_lock=commit_lock)
+                record("success", len(selected)) if committed.is_set() else record("failed")
+            except DownloadCancelled:
+                record("cancelled")
+                self.gui.post_ui(0, lambda: self.gui.show_custom_info(
+                    "Build Cancelled", "Build cancelled. No final ZIP was created.",
+                    parent=progress_window, height=230))
             except Exception as exc:
+                record("success", len(selected)) if committed.is_set() else record("failed")
                 error = str(exc)
-                self.gui.post_ui(0, lambda: (close_btn.config(state=NORMAL),
-                    self.gui.show_custom_info("Build failed", error, parent=progress_window, height=260)))
+                self.gui.post_ui(0, lambda: self.gui.show_custom_info(
+                    "Build failed", error, parent=progress_window, height=260))
             finally:
+                finished.set()
                 self._build_busy = False
+                self.gui.post_ui(0, finish_ui)
         thread = threading.Thread(target=run_worker, daemon=False)
         thread.start()
 
-    def _worker_build_pack(self, selected_ids, output_file, window, log_widget, progress_bar, close_button, build_comment="", preset_name=None):
+    @staticmethod
+    def _check_build_cancel(cancel_event):
+        if cancel_event is not None and cancel_event.is_set():
+            raise DownloadCancelled()
+
+    def _worker_build_pack(self, selected_ids, output_file, window, log_widget, progress_bar, close_button,
+                           build_comment="", preset_name=None, *, cancel_event=None,
+                           committed=None, commit_lock=None):
         """Worker thread to build the HATS pack."""
+        def check_cancel():
+            self._check_build_cancel(cancel_event)
+        check_cancel()
         def log(message):
             def render():
                 if not log_widget.winfo_exists():
@@ -846,6 +893,7 @@ class PackBuilder:
             log("Using component-owned extras (no global skeleton archive).")
 
             for comp_id in selected_ids:
+                check_cancel()
                 comp_data = self.gui.components_data.get(comp_id)
                 if not comp_data:
                     log(f"❌ ERROR: Component '{comp_id}' not found in definitions. Skipping.")
@@ -874,6 +922,7 @@ class PackBuilder:
 
                 # Process each asset (may be one or multiple)
                 for idx, asset_config in enumerate(asset_configs, 1):
+                    check_cancel()
                     asset_pattern = asset_config.get('pattern')
                     asset_processing_steps = asset_config.get('processing_steps', [])
 
@@ -881,12 +930,21 @@ class PackBuilder:
                         log(f"  → Asset {idx}/{len(asset_configs)}: {asset_pattern}")
 
                     # 1. Download asset
+                    def asset_progress(done, total):
+                        if total:
+                            fraction = ((idx - 1) + min(1.0, done / total)) / len(asset_configs)
+                            update_progress((current_step + fraction) / total_steps * 100)
                     try:
-                        asset_path = self._download_asset(comp_data, Path(temp_dir), log, pattern=asset_pattern, version=version_to_build)
+                        asset_path = self._download_asset(
+                            comp_data, Path(temp_dir), log, pattern=asset_pattern,
+                            version=version_to_build, cancel=cancel_event, progress=asset_progress)
+                        check_cancel()
                         if not asset_path:
                             log(f"  ❌ FAILED to download '{asset_pattern}'. Skipping this asset.")
                             component_failed = True
                             break
+                    except DownloadCancelled:
+                        raise
                     except Exception as e:
                         log(f"  ❌ FAILED during download of '{asset_pattern}': {e}")
                         component_failed = True
@@ -895,11 +953,14 @@ class PackBuilder:
                     # 2. Process asset
                     try:
                         processed_files = self._process_asset(asset_path, comp_data, staging_dir, log, processing_steps=asset_processing_steps)
+                        check_cancel()
                         if processed_files is None:
                             log(f"  ❌ FAILED during processing of '{asset_pattern}'.")
                             component_failed = True
                             break
                         all_component_files.extend(processed_files)
+                    except DownloadCancelled:
+                        raise
                     except Exception as e:
                         log(f"  ❌ FAILED during processing of '{asset_pattern}': {e}")
                         component_failed = True
@@ -910,7 +971,9 @@ class PackBuilder:
                     any_component_failed = True
                     break # Exit the main component loop
 
+                check_cancel()
                 extra_files = self._apply_component_extras(comp_id, comp_data, staging_dir, log)
+                check_cancel()
                 if extra_files is None:
                     log(f"  ❌ Component extras for '{comp_data['name']}' failed. Halting build.")
                     any_component_failed = True
@@ -922,7 +985,7 @@ class PackBuilder:
                     "name": comp_data['name'],
                     "version": version_to_build,
                     "category": comp_data.get('category', 'Unknown'),
-                    "repo": comp_data.get('repo', ''),
+                    "repo": self._public_source(comp_data),
                     "files": [p.relative_to(staging_dir).as_posix() for p in dict.fromkeys(all_component_files) if p.is_file() and not p.is_symlink()]
                 }
 
@@ -930,12 +993,14 @@ class PackBuilder:
                 if comp_id == "atmosphere":
                     log(f"\n▶ Scanning Atmosphere release for firmware support info...")
                     firmware_ver, _ = self.get_atmosphere_firmware_info(version_to_build, log)
+                    check_cancel()
                     manifest['supported_firmware'] = firmware_ver
 
                 current_step += 1
                 update_progress((current_step / total_steps) * 100)
 
             # --- Halt build if any component failed ---
+            check_cancel()
             if any_component_failed:
                 log("\n\n❌ Build failed because one or more components could not be processed.")
                 log("The pack was not created. Please review the errors above.")
@@ -949,6 +1014,7 @@ class PackBuilder:
             log("\n▶ Computing content hash from downloaded versions...")
             selected_components = {comp_id: self.gui.components_data[comp_id] for comp_id in selected_ids if comp_id in self.gui.components_data}
             content_hash = self.compute_content_hash(selected_components)
+            check_cancel()
             manifest['content_hash'] = content_hash
             log(f"  ✅ Content hash: {content_hash}")
 
@@ -982,6 +1048,7 @@ class PackBuilder:
             for entry in manifest["components"].values():
                 entry["files"] = [n for n in entry["files"] if confined(staging_dir, n).is_file()]
             write_json(manifest_path, manifest)
+            check_cancel()
             log("  ✅ Manifest created.")
             current_step += 1
             update_progress((current_step / total_steps) * 100)
@@ -1091,20 +1158,35 @@ class PackBuilder:
 
                 created = False
                 try:
+                    check_cancel()
                     with final_output_file.open("xb") as stream:
                         created = True
                         with zipfile.ZipFile(stream, "w", zipfile.ZIP_DEFLATED) as zipf:
                             for file_path in checked_tree(staging_dir):
+                                check_cancel()
                                 zipf.write(file_path, file_path.relative_to(staging_dir))
                     with zipfile.ZipFile(final_output_file) as zipf:
                         zip_entries(zipf)
                         if zipf.testzip() is not None:
                             raise SafetyError("Created ZIP failed CRC verification.")
+                    # Define the precise completion boundary so a late click
+                    # cannot claim cancellation after the validated ZIP exists.
+                    if commit_lock is not None:
+                        with commit_lock:
+                            check_cancel()
+                            if committed is not None:
+                                committed.set()
+                    else:
+                        check_cancel()
+                        if committed is not None:
+                            committed.set()
                 except Exception:
                     if created:
                         final_output_file.unlink(missing_ok=True)
                     raise
                 log(f"  ✅ Pack saved to: {final_output_file}")
+            except DownloadCancelled:
+                raise
             except Exception as e:
                 log(f"  ❌ FAILED to create ZIP: {e}")
                 self.gui.post_ui(100, lambda: close_button.config(state=NORMAL))
@@ -1129,24 +1211,8 @@ class PackBuilder:
         ])
 
     def _get_asset_configs(self, comp_data):
-        """
-        Get list of asset configurations from component data.
-        Handles both old (single asset) and new (multiple assets) formats.
-
-        Returns: list of dict with 'pattern' and 'processing_steps'
-        """
-        # New format: multiple assets
-        if 'asset_patterns' in comp_data:
-            return comp_data['asset_patterns']
-
-        # Old format: single asset (convert to list for uniform processing)
-        elif 'asset_pattern' in comp_data:
-            return [{
-                'pattern': comp_data['asset_pattern'],
-                'processing_steps': comp_data.get('processing_steps', [])
-            }]
-
-        return []
+        """Return canonical asset configurations (normalized at data preparation)."""
+        return comp_data.get("asset_patterns", [])
 
     def _apply_component_extras(self, comp_id, comp_data, staging_dir, log):
         """Copy component-owned extras into the staging directory."""
@@ -1197,7 +1263,19 @@ class PackBuilder:
 
         return processed_files
 
-    def _download_asset(self, comp_data, temp_dir, log, pattern=None, version=None):
+    @staticmethod
+    def _public_source(comp_data):
+        source = comp_data.get("repo", "")
+        if comp_data.get("source_type") != "direct_url":
+            return source
+        from urllib.parse import urlunsplit
+        try:
+            parsed = checked_url(source)
+            return urlunsplit((parsed.scheme, parsed.netloc, parsed.path, "", ""))
+        except ValueError:
+            return ""
+
+    def _download_asset(self, comp_data, temp_dir, log, pattern=None, version=None, *, cancel=None, progress=None):
         """
         Downloads the asset for a component with progress tracking and timeout.
 
@@ -1208,13 +1286,12 @@ class PackBuilder:
             pattern: Specific asset pattern to download (for multi-asset components)
             version: Specific version to download (if None, fetches latest)
         """
+        self._check_build_cancel(cancel)
         source_type = comp_data.get('source_type')
         if source_type == 'github_release':
             repo = comp_data.get('repo')
-            if not pattern:
-                pattern = comp_data.get('asset_pattern')
             if not repo or not pattern:
-                log("  ❌ Invalid component: missing 'repo' or 'asset_pattern'.")
+                log("  ❌ Invalid component: missing 'repo' or asset pattern.")
                 return None
 
             # Fetch releases - more if looking for specific version
@@ -1230,7 +1307,13 @@ class PackBuilder:
 
             try:
                 with open_https(req, timeout=15) as response:
-                    releases = json.loads(response.read().decode())
+                    raw = response.read(8 * 1024 * 1024 + 1)
+                    if len(raw) > 8 * 1024 * 1024:
+                        raise DownloadError("Release metadata exceeds the safety limit.")
+                    releases = json.loads(raw.decode())
+                    self._check_build_cancel(cancel)
+                    if not isinstance(releases, list):
+                        raise DownloadError("Invalid release metadata.")
                     if releases:
                         target_release = None
 
@@ -1255,166 +1338,100 @@ class PackBuilder:
                         # Download asset from target release
                         for asset in target_release.get('assets', []):
                             if fnmatch.fnmatch(asset['name'].lower(), pattern.lower()):
-                                display_url = asset['browser_download_url']
-                                url = asset.get('url', display_url)
+                                url = asset.get('url') or asset.get('browser_download_url')
                                 name = relative_name(asset["name"])
                                 if "/" in name:
                                     raise SafetyError("Asset name must be a filename.")
                                 filename = confined(temp_dir, name)
-                                asset_size = asset.get('size', 0)
-
-                                log(f"  Downloading: {display_url}")
-                                if asset_size > 0:
-                                    size_mb = asset_size / (1024 * 1024)
-                                    log(f"  Size: {size_mb:.2f} MB")
-
-                                # Use improved download method with progress
-                                success = self._download_file_with_progress(url, filename, log)
-                                if success:
-                                    if asset_size and filename.stat().st_size != asset_size:
-                                        filename.unlink(missing_ok=True)
-                                        raise SafetyError("GitHub asset size mismatch.")
-                                    expected = asset.get("digest") or ""
-                                    if expected.startswith("sha256:"):
-                                        h = hashlib.sha256()
-                                        with filename.open("rb") as asset_stream:
-                                            for chunk in iter(lambda: asset_stream.read(1024*1024), b""):
-                                                h.update(chunk)
-                                        if h.hexdigest() != expected[7:]:
-                                            filename.unlink(missing_ok=True)
-                                            raise SafetyError("GitHub asset SHA-256 mismatch.")
-                                    log(f"  ✅ Downloaded to: {filename.name}")
-                                    return filename
-                                else:
-                                    log(f"  ❌ Download failed")
-                                    return None
+                                asset_size = asset.get('size')
+                                log(f"  Downloading release asset: {name}")
+                                if type(asset_size) is int and asset_size >= 0:
+                                    log(f"  Size: {asset_size / (1024 * 1024):.2f} MB")
+                                result = self._download_file_with_progress(
+                                    url, filename, log, expected_size=asset_size,
+                                    expected_digest=asset.get("digest"),
+                                    version=target_release.get("tag_name"),
+                                    cancel=cancel, progress=progress)
+                                log(f"  ✅ Downloaded to: {filename.name} ({result.verification})")
+                                return filename
                         log(f"  ❌ Asset matching '{pattern}' not found in release {target_release.get('tag_name')}.")
                     else:
                         log(f"  ❌ No releases found for repository '{repo}'.")
+            except DownloadCancelled:
+                raise
+            except DownloadError:
+                raise
             except urllib.error.HTTPError as e:
-                log(f"  ❌ HTTP Error {e.code}: {e.reason}")
-                return None
+                raise DownloadError(f"GitHub release metadata request failed (HTTP {e.code}).") from None
+            except (OSError, ValueError, TypeError, KeyError):
+                raise DownloadError("Could not read valid GitHub release metadata.") from None
         elif source_type == 'direct_url':
             url = comp_data.get('repo')  # For direct_url, the URL is stored in 'repo' field
             if not url:
                 log("  ❌ Invalid component: missing 'repo' (URL) for direct_url type.")
                 return None
 
-            # Extract filename from URL
-            from urllib.parse import urlsplit
-            filename = Path(urlsplit(url).path).name
-            if not filename:
-                filename = "downloaded_file"
-
-            filepath = confined(temp_dir, relative_name(filename))
-            log(f"  Downloading from direct URL: {url}")
+            # Log only the file name; direct URLs may contain signed query parameters.
             try:
-                # Use improved download method with progress
-                success = self._download_file_with_progress(url, filepath, log)
-                if success:
-                    log(f"  ✅ Downloaded to: {filename}")
-
-                    # Extract version from URL (e.g., /658/ -> 658, /v1.2.3/ -> v1.2.3)
-                    # Look for patterns like /number/ or /vX.X.X/ in the URL path
-                    version_match = re.search(r'/([vV]?\d+(?:\.\d+)*(?:\.\d+)?)/', url)
-                    if version_match:
-                        extracted_version = version_match.group(1)
-                        log(f"  ℹ️ Extracted version from URL: {extracted_version}")
-                        # Store the version in asset_info for later use
-                        if 'asset_info' not in comp_data:
-                            comp_data['asset_info'] = {}
-                        comp_data['asset_info']['version'] = extracted_version
-
-                    return filepath
-                else:
-                    log(f"  ❌ Download failed")
-                    return None
-            except Exception as e:
-                log(f"  ❌ Failed to download from direct URL: {e}")
-                return None
+                parts = checked_url(url)
+                filename = Path(parts.path).name or "downloaded_file"
+                filepath = confined(temp_dir, relative_name(filename))
+            except (ValueError, TypeError):
+                raise DownloadError("Invalid direct download URL or filename.") from None
+            log(f"  Downloading direct file: {filename}")
+            result = self._download_file_with_progress(
+                url, filepath, log, version=version, cancel=cancel, progress=progress)
+            self._check_build_cancel(cancel)
+            log(f"  ✅ Downloaded to: {filename} ({result.verification})")
+            version_match = re.search(r'/([vV]?\d+(?:\.\d+)*(?:\.\d+)?)/', parts.path)
+            if version_match:
+                extracted_version = version_match.group(1)
+                log(f"  ℹ️ Extracted version from URL: {extracted_version}")
+                comp_data.setdefault("asset_info", {})["version"] = extracted_version
+            return filepath
         else:
             log(f"  ❌ Unsupported source_type: '{source_type}'")
             return None
 
-    def _download_file_with_progress(self, url, filepath, log, timeout=120, retries=2):
-        """
-        Download a file with progress tracking, timeout, and retry logic.
-
-        Args:
-            url: URL to download from
-            filepath: Local path to save file
-            log: Logging function
-            timeout: Download timeout in seconds (default: 120)
-            retries: Number of retry attempts (default: 2)
-
-        Returns:
-            bool: True if download succeeded, False otherwise
-        """
-        for attempt in range(retries + 1):
-            try:
-                if attempt > 0:
-                    log(f"  ⟳ Retry attempt {attempt}/{retries}...")
-
-                # Authenticate GitHub downloads when a PAT is configured. GitHub
-                # returns 404 for unauthenticated assets in private repositories.
-                if url.startswith('https://api.github.com/repos/') and '/releases/assets/' in url:
-                    req = self._github_asset_request(url)
-                elif url.startswith(('https://github.com/', 'https://api.github.com/')):
-                    req = self._github_api_request(url)
-                else:
-                    req = urllib.request.Request(url)
-                    req.add_header('User-Agent', 'HATSKit-Pro-Builder')
-
-                # Open connection with timeout
-                with open_https(req, timeout=timeout) as response:
-                    # Get file size if available
-                    file_size = int(response.headers.get('Content-Length', 0))
-
-                    # Download in chunks with progress
-                    chunk_size = 8192  # 8 KB chunks
-                    downloaded = 0
-                    last_percent = -1
-
-                    with open(filepath, 'wb') as f:
-                        while True:
-                            chunk = response.read(chunk_size)
-                            if not chunk:
-                                break
-                            f.write(chunk)
-                            downloaded += len(chunk)
-
-                            # Log progress every 10%
-                            if file_size > 0:
-                                percent = int((downloaded / file_size) * 100)
-                                if percent >= last_percent + 10 and percent <= 100:
-                                    log(f"  ⬇ {percent}% ({downloaded / (1024*1024):.1f} MB / {file_size / (1024*1024):.1f} MB)")
-                                    last_percent = percent
-
-                    # Verify download
-                    if file_size > 0 and downloaded != file_size:
-                        log(f"  ⚠️ Incomplete download: {downloaded} / {file_size} bytes")
-                        if attempt < retries:
-                            continue
-                        return False
-
-                    return True
-
-            except urllib.error.URLError as e:
-                log(f"  ⚠️ Download error: {e.reason}")
-                if attempt < retries:
-                    import time
-                    time.sleep(2)  # Wait before retry
-                    continue
-                return False
-            except Exception as e:
-                log(f"  ⚠️ Unexpected error: {e}")
-                if attempt < retries:
-                    import time
-                    time.sleep(2)
-                    continue
-                return False
-
-        return False
+    def _download_file_with_progress(self, url, filepath, log, timeout=120, retries=2, *,
+                                     expected_size=None, expected_digest=None, version=None,
+                                     cancel=None, progress=None):
+        """Stream and verify using the shared download/cache implementation."""
+        try:
+            parts = checked_url(url)
+        except ValueError:
+            raise DownloadError("Invalid HTTPS download URL.") from None
+        if parts.hostname == "api.github.com" and (parts.port or 443) == 443:
+            req = self._github_asset_request(url) if "/releases/assets/" in parts.path else self._github_api_request(url)
+        else:
+            req = urllib.request.Request(url, headers={"User-Agent": "Switch-Pack-Manager"})
+        last_percent = -10
+        last_bytes = 0
+        def on_progress(done, total):
+            nonlocal last_percent, last_bytes
+            if done == 0:
+                last_percent, last_bytes = -10, 0
+            if total:
+                pct = min(100, int(done * 100 / total))
+                if pct >= last_percent + 10 or pct == 100:
+                    if progress is not None:
+                        progress(done, total)
+                    log(f"  ⬇ {pct}% ({done / (1024*1024):.1f} MB / {total / (1024*1024):.1f} MB)")
+                    last_percent = pct
+            elif done >= last_bytes + 1024*1024:
+                if progress is not None:
+                    progress(done, total)
+                log(f"  ⬇ {done / (1024*1024):.1f} MB downloaded (total unknown)")
+                last_bytes = done
+        result = download_file(
+            req, filepath, expected_size=expected_size, expected_digest=expected_digest,
+            version=version, cache_dir=Path.cwd() / "cache", progress=on_progress,
+            cancel=cancel, timeout=timeout, retries=retries)
+        if result.from_cache:
+            log("  ✅ Reused integrity-checked cache entry.")
+        if result.verification != "upstream-sha256":
+            log("  ℹ️ Upstream SHA-256 unavailable; local fingerprint is not publisher authentication.")
+        return result
 
     def _extract_archive(self, archive_path, extract_to):
         if zipfile.is_zipfile(archive_path):
@@ -1444,7 +1461,7 @@ class PackBuilder:
             processing_steps: Specific processing steps (for multi-asset components)
         """
         if processing_steps is None:
-            steps = comp_data.get('processing_steps', [])
+            steps = comp_data.get('asset_patterns', [{}])[0].get('processing_steps', [])
         else:
             steps = processing_steps
         all_processed_files = []

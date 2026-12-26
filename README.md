@@ -17,15 +17,15 @@ A graphical Nintendo Switch homebrew pack builder, editor and SD-card manager fo
 | Manager | Download available HATS packs, select a mounted SD card, install after validation and local backup, list/remove/restore components and restore a saved backup. |
 | Extra Config | Manage the existing sysMMC connectivity choices, Hekate boot entries and USB 3.0 settings; save a backup before changes. |
 
-The component-owned extra files are retained. The unused Windows packaging launcher and legacy global skeleton ZIP editor/fallback have been removed. The catalog is copied into a user-owned data directory; editing it does not modify the checkout.
+All 35 component definitions and component-owned extra files are retained. Legacy single-asset definitions are migrated to the canonical list without replacing local choices. The unused Windows packaging launcher and legacy global skeleton ZIP editor/fallback have been removed. The catalog is copied into a user-owned data directory; editing it does not modify the checkout.
 
-The firmware download control is preserved for legally obtained firmware; the application does not itself contain Nintendo firmware. Use only software and resources that you are authorized to download and use.
+The firmware section is retained but uses the same verified downloader. Firmware is saved in a separate folder and is never automatically installed as a pack. The app contains no Nintendo firmware; use only authorized software and resources.
 
 ## Requirements
 
 - Linux or macOS with Python 3.11+ and Tk support.
 - A desktop graphical session and Internet access for component downloads.
-- A writable, mounted SD card for installation; no root/sudo is used by the app.
+- A writable, removable FAT32/exFAT SD card at its mount root for installation; ambiguous, system and unsupported mounts are refused. No root/sudo is used by the app.
 - Space on the host computer for staged downloads and backups.
 - Optional OS credential vault (macOS Keychain or Linux Secret Service/KWallet).
 
@@ -55,7 +55,7 @@ chmod +x launch.sh
 ./launch.sh
 ```
 
-The launcher creates a per-user virtual environment, installs the pinned requirements, and starts the GUI. It installs no system packages. If using a nondefault interpreter, set `PYTHON=/path/to/python3` before launching.
+The launcher creates a per-user virtual environment, installs the pinned requirements, and starts the GUI. Select English or Turkish under Settings → Language and restart the app. Technical logs, component identifiers and source metadata remain in their original form. It installs no system packages. If using a nondefault interpreter, set `PYTHON=/path/to/python3` before launching.
 
 To migrate an existing local HATSKitPro setup, keep a separate copy of `components.json`, `presets.json` and `assets/component_extras/`, then copy these into the new user data directory after the first launch. Component extra source paths must be relative to their component folders. Do not copy any plaintext PAT from the old `config.json`. A custom legacy skeleton must first be migrated to component extras.
 
@@ -66,6 +66,15 @@ To migrate an existing local HATSKitPro setup, keep a separate copy of `componen
 3. **Manager:** browse to the **mount root** of your SD card (for example, `/run/media/USER/CARD` on Fedora or `/Volumes/CARD` on macOS). Select a valid local pack ZIP and review the installation confirmation. Installation stages and checks the archive, then backs up affected files before writing. The Manager can make a manual managed-file backup, move components to Trash and restore their actual backed-up files.
 4. **Extra Config:** select your card, review settings and confirm the exact destination. A backup is created before changing configuration. The app cannot guarantee console safety or prevent online-service bans.
 
+### What is new in v0.2.0
+
+- Built-in **Minimal**, **Standard** and **Custom** profiles; user profiles are not overwritten.
+- File → Review Catalog Updates shows changed definitions and lets you select additions/replacements. Unselected entries and custom extras remain intact.
+- Manager → Compare / Preview is read-only: inspect the removable device, capacity, component versions, added/changed/unchanged/removed files, conflicts and backup space. Changed inputs are checked again before writing.
+- Shared download engine with cancellation, integrity checking, verified cache reuse and a confirmed cache-only cleanup under Settings → Download Cache. Firmware downloads remain separately stored, not selected as HATS packs.
+- Operation History stores bounded local action, status, timestamp and count, not tokens, card identifiers or private paths.
+- Help → Check for App Updates checks the official project releases including previews; never automatically installs updates.
+
 ### Asset processing steps
 
 The original processing engine supports `unzip_to_root`, `unzip_to_path`, `unzip_subfolder_to_path` (including wildcard subfolder selection), `copy_file`, `copy_file_to_auto_folder`, `find_and_rename`, `find_and_copy` and `delete_file`. Paths are pack-relative; absolute paths, traversal, symbolic links, conflicting archive names and oversized archives are rejected.
@@ -74,7 +83,7 @@ The original processing engine supports `unzip_to_root`, `unzip_to_path`, `unzip
 
 - Linux: `${XDG_DATA_HOME:-$HOME/.local/share}/SwitchPackManager`
 - macOS: `~/Library/Application Support/SwitchPackManager`
-- Settings, presets, catalog and extra files live there, along with `downloads/`, `backups/` and `venv/`.
+- Settings, presets, catalog and extra files live there, along with `downloads/`, `cache/`, `operation-history.json`, `backups/` and `venv/`.
 - GitHub PATs are optional, session-only by default. If a supported native credential vault is available, explicitly opt in to storing the token there. No new plaintext PAT is written to JSON.
 - ZIP/7z entries are checked before extraction; GitHub asset size and SHA-256 are checked when the API supplies them. Direct sources without a published checksum are not cryptographically verified.
 - The app refuses system/home roots and ordinary directories for SD writes; validates the selected mounted card, protects Nintendo and emuMMC data, and uses off-card backups. It is not a full SD-card imaging tool.

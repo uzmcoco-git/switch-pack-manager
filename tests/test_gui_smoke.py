@@ -12,37 +12,99 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class GuiSmoke(unittest.TestCase):
     def test_gui_modules_import(self):
-        import hatskitpro
+        import switch_pack_manager
         from src.builder import PackBuilder
         from src.editor import ComponentEditor
         from src.manager import PackManager
         from src.extra import PostProcessor
-        self.assertEqual(hatskitpro.APP_NAME, "Switch Pack Manager")
+        self.assertEqual(switch_pack_manager.APP_NAME, "Switch Pack Manager")
         self.assertTrue(all((PackBuilder, ComponentEditor, PackManager, PostProcessor)))
+
+    def test_locale_does_not_translate_component_identifiers(self):
+        from src.i18n import tr, set_language
+        try:
+            set_language("tr")
+            self.assertEqual(tr("Pack Builder"), "Paket Oluşturucu")
+            self.assertEqual(tr("Select All"), "Tümünü Seç")
+            self.assertEqual(tr("github_release"), "github_release")
+            self.assertEqual(tr("Firmware Pack"), "Firmware Paketi")
+        finally:
+            set_language("en")
+
+    def test_widget_commands_use_stable_names_in_both_languages(self):
+        from src.i18n import set_language
+        from src.builder import PackBuilder
+        from src.editor import ComponentEditor
+        from src.manager import PackManager
+        class Widget:
+            def __init__(self): self.command = None
+            def config(self, **kw): self.command = kw.get("command")
+            configure = config
+            def bind(self, *args): pass
+        class FakeGUI:
+            def __init__(self): self.widgets = {}
+            def __getattr__(self,name):
+                if name not in self.widgets: self.widgets[name]=Widget()
+                return self.widgets[name]
+        try:
+            set_language("tr")
+            gui=FakeGUI()
+            # Builder and Manager can bind without needing a display.
+            builder=PackBuilder(gui)
+            manager=PackManager(gui)
+            self.assertEqual(gui.builder_build_pack_button.command,builder.build_pack)
+            self.assertEqual(gui.preview_install_btn.command,manager.manager_compare_pack)
+            self.assertEqual(gui.firmware_download_btn.command,manager.download_latest_firmware)
+            self.assertEqual(gui.manager_backup_btn.command,manager.manager_backup_card)
+            # Actual widget assignment names are checked against the source.
+            import ast
+            source=ast.parse((ROOT/"switch_pack_manager.py").read_text())
+            attrs={n.attr for n in ast.walk(source) if isinstance(n,ast.Attribute) and isinstance(n.ctx,ast.Store) and isinstance(n.value,ast.Name) and n.value.id=="self"}
+            self.assertFalse(set(gui.widgets)-attrs)
+        finally:
+            set_language("en")
+
+    def test_firmware_completion_does_not_select_as_installable_pack(self):
+        from src.manager import PackManager
+        manager=PackManager.__new__(PackManager)
+        manager.gui=mock.Mock()
+        manager.latest_release_info=manager.latest_firmware_info=None
+        manager.download_complete("/tmp/fixture-fw.zip",None,False,"firmware")
+        manager.gui.pack_path.set.assert_not_called()
+        manager.gui.show_custom_info.assert_called_once()
 
     @unittest.skipUnless(os.environ.get("DISPLAY") or os.environ.get("SWITCH_PACK_MANAGER_GUI_SMOKE"),
                          "No graphical display available")
     def test_four_tabs_in_real_tk(self):
         import ttkbootstrap as ttk
-        import hatskitpro
+        import switch_pack_manager
         from src.manager import PackManager
+        from src.safety import write_json
+        from src.i18n import set_language
         previous = Path.cwd()
         with tempfile.TemporaryDirectory() as temp, mock.patch.dict(os.environ, {"SWITCH_PACK_MANAGER_DATA_DIR":temp}), \
                 mock.patch.object(PackManager, "check_latest_release"), \
                 mock.patch.object(PackManager, "check_latest_firmware"), \
-                mock.patch.object(hatskitpro, "load_token", return_value=""):
-            root = None
+                mock.patch.object(switch_pack_manager, "load_token", return_value=""):
             try:
                 os.chdir(prepare_data(ROOT))
-                root = ttk.Window(themename="darkly")
-                app = hatskitpro.HATSKitProGUI(root)
-                root.update_idletasks()
-                self.assertEqual([app.notebook.tab(t,"text") for t in app.notebook.tabs()],
-                                 ["Pack Builder", "Component Editor", "Manager", "Extra Config"])
-                self.assertEqual(len(app.components_data), 35)
-                self.assertIn("Switch Pack Manager", root.title())
-                self.assertIsNotNone(app.manager)
+                for lang, labels in (
+                    ("en",["Pack Builder","Component Editor","Manager","Extra Config"]),
+                    ("tr",["Paket Oluşturucu","Bileşen Düzenleyici","Yönetici","Ek Yapılandırma"]),
+                ):
+                    root=None
+                    try:
+                        write_json(Path.cwd()/"config.json",{"language":lang})
+                        root = ttk.Window(themename="darkly")
+                        app = switch_pack_manager.SwitchPackManagerGUI(root)
+                        root.update_idletasks()
+                        self.assertEqual([app.notebook.tab(t,"text") for t in app.notebook.tabs()],labels)
+                        self.assertEqual(len(app.components_data),35)
+                        self.assertTrue(all(x in app.presets_data for x in ("Minimal","Standard","Custom")))
+                        for button in (app.builder_build_pack_button, app.editor_save_changes_button,app.preview_install_btn,app.firmware_download_btn):
+                            self.assertTrue(button.cget("command"))
+                    finally:
+                        if root: root.destroy()
             finally:
-                if root:
-                    root.destroy()
+                set_language("en")
                 os.chdir(previous)

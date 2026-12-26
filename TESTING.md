@@ -8,11 +8,11 @@ Run unit tests on an isolated copy. They use disposable fixture directories, not
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install -r requirements.txt
-python -m py_compile hatskitpro.py src/*.py
+python -m py_compile switch_pack_manager.py src/*.py
 python -m unittest discover -s tests -v
 ```
 
-GUI smoke test (Linux with a graphical session or Xvfb): `python -m unittest discover -s tests -p test_gui_smoke.py -v`. No downloads or real SD writes are performed.
+GUI smoke test (Linux with a graphical session or Xvfb). On macOS desktop set SWITCH_PACK_MANAGER_GUI_SMOKE=1 before running: `python -m unittest discover -s tests -p test_gui_smoke.py -v`. No downloads or real SD writes are performed.
 
 Manual testing, Linux and macOS, using a spare card:
 1. Launch and verify all four tabs, scaling and responsive dialogs.
@@ -30,11 +30,11 @@ Birim testlerini izole bir kopyada çalıştırın. Gerçek kartlar yerine geçi
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install -r requirements.txt
-python -m py_compile hatskitpro.py src/*.py
+python -m py_compile switch_pack_manager.py src/*.py
 python -m unittest discover -s tests -v
 ```
 
-GUI duman testi (grafik oturumlu Linux veya Xvfb): `python -m unittest discover -s tests -p test_gui_smoke.py -v`. İndirme veya gerçek SD yazma yapılmaz.
+GUI duman testi (grafik oturumlu Linux veya Xvfb). macOS masaüstünde çalıştırmadan önce SWITCH_PACK_MANAGER_GUI_SMOKE=1 ayarlayın: `python -m unittest discover -s tests -p test_gui_smoke.py -v`. İndirme veya gerçek SD yazma yapılmaz.
 
 Boş bir kartla Linux ve macOS üzerinde elle test:
 1. Başlatın ve dört sekmeyi, ölçeklemeyi ve duyarlı pencereleri doğrulayın.

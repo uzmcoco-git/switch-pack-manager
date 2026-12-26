@@ -4,6 +4,10 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
+import plistlib
+import subprocess
+import sys
 from pathlib import Path, PurePosixPath
 import shutil
 import stat
@@ -163,11 +167,16 @@ def extract_7z(archive_path, destination):
 
 def checked_tree(root):
     root = Path(root)
+    if root.is_symlink() or not root.is_dir():
+        raise SafetyError("Unsafe tree root.")
+    device = root.stat().st_dev
     for base, dirs, files in os.walk(root, followlinks=False):
         for item in dirs + files:
             p = Path(base) / item
             if p.is_symlink() or not (p.is_dir() or p.is_file()):
                 raise SafetyError(f"Link/special file refused: {p}")
+            if p.stat().st_dev != device or os.path.ismount(p):
+                raise SafetyError(f"Nested mount refused: {p}")
             if p.is_file():
                 yield p
 
@@ -202,17 +211,91 @@ def load_json(path, default=None):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+CARD_FILESYSTEMS = {"vfat", "msdos", "fat", "fat32", "exfat"}
+
+
+def mount_info(root):
+    """Return exact mount metadata, or refuse when origin cannot be verified."""
+    root = Path(root)
+    if sys.platform.startswith("linux"):
+        def decode(value):
+            return re.sub(r"\\([0-7]{3})", lambda m: chr(int(m[1], 8)), value)
+        try:
+            lines = Path("/proc/self/mountinfo").read_text().splitlines()
+            matches = []
+            for line in lines:
+                left, right = line.split(" - ", 1)
+                fields, fs = left.split(), right.split()
+                if decode(fields[4]) == str(root):
+                    matches.append((fields, fs))
+            if len(matches) != 1:
+                raise SafetyError("SD mount origin is ambiguous or unknown.")
+            fields, fs = matches[0]
+            device = decode(fs[1])
+            if decode(fields[3]) != "/" or not device.startswith("/dev/"):
+                raise SafetyError("Bind mounts and non-device mounts are not SD targets.")
+            if fs[0] not in CARD_FILESYSTEMS or "rw" not in fields[5].split(","):
+                raise SafetyError("Select a writable FAT32 or exFAT SD mount.")
+            dev_stat = Path(device).stat()
+            if not stat.S_ISBLK(dev_stat.st_mode):
+                raise SafetyError("SD mount device is not a block device.")
+            sysdev = Path(f"/sys/dev/block/{os.major(dev_stat.st_rdev)}:{os.minor(dev_stat.st_rdev)}")
+            if not sysdev.exists():
+                raise SafetyError("Cannot verify removable SD device origin.")
+            ancestry = [sysdev.resolve(), *sysdev.resolve().parents]
+            removable = any((p / "removable").is_file() and
+                            (p / "removable").read_text().strip() == "1" for p in ancestry)
+            usb = any((p / "subsystem").is_symlink() and
+                      (p / "subsystem").resolve().name == "usb" for p in ancestry)
+            sd = any((p / "type").is_file() and
+                     (p / "type").read_text().strip() == "SD" for p in ancestry)
+            if not (removable or usb or sd):
+                raise SafetyError("Internal or unverified block-device mounts are not SD targets.")
+            return {"device": device, "filesystem": fs[0]}
+        except SafetyError:
+            raise
+        except (OSError, IndexError, ValueError) as exc:
+            raise SafetyError("Cannot verify SD mount metadata.") from exc
+    if sys.platform == "darwin":
+        try:
+            result = subprocess.run(["/usr/sbin/diskutil", "info", "-plist", str(root)],
+                                    capture_output=True, timeout=5, check=True)
+            info = plistlib.loads(result.stdout)
+            fs = str(info.get("FilesystemType", "")).lower()
+            if (info.get("MountPoint") != str(root) or (info.get("Internal") is not False and info.get("RemovableMedia") is not True)
+                    or info.get("ReadOnlyVolume") is not False or fs not in CARD_FILESYSTEMS):
+                raise SafetyError("Select a writable external FAT32 or exFAT volume.")
+            device = info.get("DeviceNode")
+            if not isinstance(device, str) or not device.startswith("/dev/disk"):
+                raise SafetyError("Cannot verify SD device.")
+            return {"device": device, "filesystem": fs}
+        except SafetyError:
+            raise
+        except (OSError, subprocess.SubprocessError, ValueError, plistlib.InvalidFileException) as exc:
+            raise SafetyError("Cannot verify SD mount metadata.") from exc
+    raise SafetyError("SD target verification is supported on Linux and macOS only.")
+
+
 def mount_root(path, *, require_mount=True):
     if not path or not str(path).strip():
         raise SafetyError("Select your SD card root first.")
     root = Path(path).expanduser()
-    if not root.is_absolute() or root.is_symlink() or not root.is_dir():
+    if not root.is_absolute() or not root.is_dir():
         raise SafetyError("Select an absolute mounted directory, not a symbolic link.")
+    if root.is_symlink() or (require_mount and any(p.is_symlink() for p in root.parents)):
+        raise SafetyError("Symbolic link in SD target path.")
     root = root.resolve()
-    if root == Path("/") or root == Path.home().resolve() or root in Path.home().resolve().parents:
+    home = Path.home().resolve()
+    if root == Path("/") or root == home or root in home.parents:
         raise SafetyError("System and home directories are not SD card targets.")
-    if require_mount and not os.path.ismount(root):
-        raise SafetyError("Select the mount root of the SD card, not an ordinary folder.")
+    if require_mount:
+        if not os.path.ismount(root):
+            raise SafetyError("Select the mount root of the SD card, not an ordinary folder.")
+        if any(root == Path(p) or Path(p) in root.parents
+               for p in ("/boot", "/efi", "/etc", "/usr", "/var", "/sys", "/proc",
+                         "/dev", "/System", "/Library", "/Applications", "/private")):
+            raise SafetyError("System mount targets are forbidden.")
+        mount_info(root)
     if not os.access(root, os.W_OK | os.X_OK):
         raise SafetyError("SD card is not writable.")
     return root
@@ -222,7 +305,18 @@ def card_path(root, name):
     name = relative_name(name)
     if name.split("/")[0].casefold() in PROTECTED:
         raise SafetyError(f"Protected card data: {name}")
-    return confined(root, name)
+    root = Path(root)
+    target = confined(root, name)
+    current = root
+    for part in name.split("/"):
+        if current.is_dir():
+            matches = [p.name for p in current.iterdir() if p.name.casefold() == part.casefold()]
+            if matches and matches != [part]:
+                raise SafetyError(f"Case-insensitive card path conflict: {name}")
+        current = current / part
+        if current.exists() and (os.path.ismount(current) or current.stat().st_dev != root.stat().st_dev):
+            raise SafetyError(f"Nested mount refused: {name}")
+    return target
 
 
 def card_id(root, create=False):
@@ -262,16 +356,26 @@ class CardBackup:
     """Backup before modifying actual card paths. Backups live off the card."""
     def __init__(self, root, storage, *, require_mount=True):
         self.root = mount_root(root, require_mount=require_mount)
-        self.storage = Path(storage).resolve()
+        storage = Path(storage).expanduser()
+        if require_mount and any(p.is_symlink() for p in (storage, *storage.parents)):
+            raise SafetyError("Backup storage cannot traverse symbolic links.")
+        self.storage = storage.resolve()
         if self.storage == self.root or self.root in self.storage.parents:
             raise SafetyError("Backup storage must be outside the SD card.")
+        parent = next(p for p in (self.storage, *self.storage.parents) if p.exists())
+        if require_mount and parent.stat().st_dev == self.root.stat().st_dev:
+            raise SafetyError("Backup storage must be on a different device.")
         self.storage.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.require_mount = require_mount
         st = self.root.stat()
         self.identity = (st.st_dev, st.st_ino)
 
     def check(self):
-        root = mount_root(self.root, require_mount=self.require_mount)
+        root = self.root
+        if (not root.is_dir() or root.is_symlink()
+                or self.require_mount and not os.path.ismount(root)
+                or not os.access(root, os.W_OK | os.X_OK)):
+            raise SafetyError("SD card unavailable or disconnected.")
         st = root.stat()
         if (st.st_dev, st.st_ino) != self.identity:
             raise SafetyError("SD card changed or disconnected.")
@@ -366,6 +470,12 @@ class CardBackup:
 
     def install(self, archive_path, log=lambda _: None):
         self.check()
+        from src.operations import preview_install
+        plan = preview_install(self.root, archive_path, backup_storage=self.storage,
+                               require_mount=self.require_mount)
+        if not plan["can_install"]:
+            problems = plan["protected"] + plan["conflicts"] + plan["warnings"]
+            raise SafetyError("Installation preflight failed: " + "; ".join(problems[:5]))
         with tempfile.TemporaryDirectory(prefix="hats-install-") as tmp:
             staging = Path(tmp)
             names = extract_zip(archive_path, staging)
@@ -386,8 +496,7 @@ class CardBackup:
                     card_path(self.root, name)
                     if not confined(staging, name).is_file():
                         log(f"Manifest references a file absent from the ZIP: {name}")
-            cleanup = ["atmosphere", "sept", "manifest.json", "trash.json", "HATS_VERSION.txt"]
-            cleanup += [p.name for p in self.root.glob("HATS-*.txt") if p.is_file() or p.is_symlink()]
+            cleanup = install_cleanup(self.root)
             backup = self.capture(cleanup + names, "install")
             log(f"Validated ZIP and saved backup to {backup}")
             try:
@@ -410,6 +519,11 @@ class CardBackup:
                     raise SafetyError(f"Installation failed; recovery backup: {backup}: {rollback}") from exc
                 raise SafetyError(f"Installation failed; prior files restored: {exc}") from exc
             return backup
+
+
+def install_cleanup(root):
+    return ["atmosphere", "sept", "manifest.json", "trash.json", "HATS_VERSION.txt"] + [
+        p.name for p in Path(root).glob("HATS-*.txt") if p.is_file() or p.is_symlink()]
 
 
 def component_files(component):

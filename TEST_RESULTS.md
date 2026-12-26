@@ -2,36 +2,38 @@
 
 ## English
 
-Candidate based on upstream fork commit `1718b409b2b0cf1905bedef586a5abad3d772c9b` (HATSKitPro 2.0.2).
+v0.2.0 candidate, based on published v0.1.0 commit 0062e3d892559cdf28ad3465031ebb277b10cf97.
 
 | Test | Result |
 | --- | --- |
-| Debian Linux, Python 3.12.16, pinned requirements | Installed successfully |
-| Python compilation + shell syntax | Passed |
-| Synthetic ZIP/7z, build processing, path checks and SD-card operations | Passed |
-| Restore/backup and simulated write-error rollback | Passed |
-| Catalog and extras | 35 components and 18 enabled extras verified; all existing extra files preserved |
-| GUI module imports | Passed |
-| Automated suite | 22 passed; 1 real Tk four-tab smoke test skipped because no graphical display was available |
-| Linux/macOS GitHub Actions | Workflow configured, not run yet |
-| Real Linux/macOS desktop / actual SD card | Not tested |
+| Debian Linux, Python 3.12, pinned dependency installation | Passed |
+| Python compilation, launcher shell syntax, diff whitespace | Passed |
+| Existing ZIP/7z, build, path validation, backup and rollback tests | Passed |
+| Catalog migration, selective updates, presets and preservation | Passed; all 35 components |
+| SD mount validation, comparison, conflict prevention and history | Passed using isolated fixtures |
+| Cache, integrity checks, partial transfer cleanup, cancellation, version check | Passed using synthetic downloads |
+| Builder download integration and cancellation before final ZIP | Passed |
+| GUI imports, language and stable widget bindings; firmware not selected as pack | Passed with mocked widgets |
+| Automated total | 63 passed; 1 actual Tk smoke test skipped (isolated display unavailable) |
+| v0.2.0 GitHub Actions / physical Linux and macOS GUI / real SD card | Pending |
 
-The isolated cloud computer did not provide a usable X display; a local dummy-display launch failed. No real SD card, console, live firmware or homebrew download was used. The test fixture directory is not treated as a real mount by the GUI. This candidate must not be described as physically verified or ready for stable distribution.
+No actual firmware, homebrew download, physical device or card was used. The virtual X display could not create its local socket on the isolated runner. The GUI smoke test explicitly checks both languages when a display is available. This remains a preview candidate, not a stable or physically verified release.
 
 ## Türkçe
 
-Upstream fork commit'i `1718b409b2b0cf1905bedef586a5abad3d772c9b` (HATSKitPro 2.0.2) temel alınmıştır.
+Yayımlanan v0.1.0 commit'i 0062e3d892559cdf28ad3465031ebb277b10cf97 temelindeki v0.2.0 adayı.
 
 | Test | Sonuç |
 | --- | --- |
-| Debian Linux, Python 3.12.16, sabitlenmiş bağımlılıklar | Başarıyla kuruldu |
-| Python derleme ve shell sözdizimi | Başarılı |
-| Yapay ZIP/7z, paket işleme, yol kontrolleri ve SD kart işlemleri | Başarılı |
-| Geri yükleme/yedek ve yazma hatası simülasyonunda geri alma | Başarılı |
-| Katalog ve ekstralar | 35 bileşen ve etkin 18 ekstra doğrulandı; mevcut tüm ekstra dosyalar korundu |
-| GUI modülleri içe aktarma | Başarılı |
-| Otomatik test paketi | 22 başarılı; grafik ekran bulunmadığından gerçek Tk dört sekme testi atlandı |
-| Linux/macOS GitHub Actions | İş akışı hazırlandı, henüz çalıştırılmadı |
-| Gerçek Linux/macOS masaüstü / gerçek SD kart | Test edilmedi |
+| Debian Linux, Python 3.12, sabit bağımlılıkların kurulumu | Başarılı |
+| Python derleme, başlatıcı shell sözdizimi, diff boşluk kontrolü | Başarılı |
+| Mevcut ZIP/7z, paket oluşturma, yol doğrulama, yedek ve geri alma testleri | Başarılı |
+| Katalog taşıma, seçici güncelleme, profiller ve koruma | Başarılı; 35 bileşenin tamamı |
+| SD bağlama doğrulaması, karşılaştırma, çakışma engeli ve geçmiş | İzole test dizinlerinde başarılı |
+| Önbellek, bütünlük, kısmi dosya temizliği, iptal, sürüm kontrolü | Sentetik indirmelerle başarılı |
+| Paket oluşturucuda indirme entegrasyonu ve ZIP öncesi iptal | Başarılı |
+| GUI modülleri, dil ve güvenli buton bağlantıları; firmware paket olarak seçilmedi | Sanal bileşenlerle başarılı |
+| Otomatik test toplamı | 63 başarılı; 1 gerçek Tk duman testi atlandı (izole ekran kullanılamadı) |
+| v0.2.0 GitHub Actions / fiziksel Linux ve macOS GUI / gerçek SD kart | Bekliyor |
 
-İzole bulut bilgisayarı kullanılabilir X ekranı sağlamadı; yerel sanal ekran başlatma girişimi başarısız oldu. Gerçek SD kart, konsol, canlı firmware veya homebrew indirmesi kullanılmadı. Test dizini GUI tarafından gerçek bağlı kart olarak kabul edilmez. Bu aday fiziksel olarak doğrulanmış veya kararlı dağıtıma hazır olarak tanıtılmamalıdır.
+Gerçek firmware, homebrew indirmesi, fiziksel aygıt veya kart kullanılmadı. İzole ortamın sanal X ekranı yerel soket açamadı. Grafik ekran olduğunda GUI duman testi iki dili de açıkça denetler. Bu fiziksel olarak doğrulanmış veya kararlı bir sürüm değil, ön sürüm adayıdır.

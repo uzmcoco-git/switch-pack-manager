@@ -24,7 +24,7 @@ jobs:
         run: python -m pip install -r requirements.txt
       - name: Compile and test
         run: |
-          python -m py_compile hatskitpro.py src/*.py
+          python -m py_compile switch_pack_manager.py src/*.py
           python -m unittest discover -s tests -v
       - name: Linux GUI smoke (isolated display)
         if: runner.os == 'Linux'

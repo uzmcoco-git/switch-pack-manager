@@ -316,17 +316,21 @@
     "asset_info": {
       "version": "N/A"
     },
-    "asset_pattern": "not_applicable",
+    "asset_patterns": [
+      {
+        "pattern": "not_applicable",
+        "processing_steps": [
+          {
+            "action": "unzip_subfolder_to_path",
+            "subfolder_name": "theme-patches-master/systemPatches",
+            "target_path": "themes/"
+          }
+        ]
+      }
+    ],
     "category": "Patches",
     "description": "Home menu patches needed for custom themes",
     "name": "Theme-Patches",
-    "processing_steps": [
-      {
-        "action": "unzip_subfolder_to_path",
-        "subfolder_name": "theme-patches-master/systemPatches",
-        "target_path": "themes/"
-      }
-    ],
     "repo": "https://github.com/exelix11/theme-patches/archive/refs/heads/master.zip",
     "source_type": "direct_url"
   },

@@ -3,6 +3,7 @@ editor.py - Component Editor Module
 Handles all Component Editor tab logic and functionality
 HATSKit Pro v2.0.2
 """
+from src.i18n import tr
 
 import ttkbootstrap as ttk
 from src.safety import relative_name, confined, SafetyError, atomic_write, checked_tree
@@ -50,62 +51,24 @@ class ComponentEditor:
     
     def _connect_editor_buttons(self):
         """Find and connect editor tab buttons"""
-        def find_buttons(widget):
-            for child in widget.winfo_children():
-                if isinstance(child, ttk.Button):
-                    text = child.cget('text')
-                    if text == "Add New":
-                        child.config(command=self.add_new_component)
-                    elif text == "Delete":
-                        child.config(command=self.delete_component)
-                    elif text == "Edit Extras":
-                        child.config(command=self.open_component_extras_editor)
-                    elif text == "Scan Repo":
-                        child.config(command=self.autofill_from_github_repo)
-                    elif text == "Save Changes":
-                        child.config(command=self.save_changes)
-                    elif text == "Load Preset":
-                        child.config(command=self.load_editor_preset)
-                    elif text == "Save Preset":
-                        child.config(command=self.save_editor_preset)
-                    elif text == "Delete Preset":
-                        child.config(command=self.delete_editor_preset)
-                find_buttons(child)
-        
-        find_buttons(self.gui.editor_tab)
-
-        # Find the assets button frame and add buttons vertically
-        def find_btn_frame(parent, depth=0, max_depth=3):
-            if depth > max_depth:
-                return None
-            for child in parent.winfo_children():
-                if isinstance(child, ttk.Frame):
-                    # Check if this looks like a button frame (empty or has only buttons)
-                    children = child.winfo_children()
-                    if len(children) == 0:  # Empty frame - this is our button frame
-                        return child
-                    result = find_btn_frame(child, depth + 1, max_depth)
-                    if result:
-                        return result
-            return None
-
-        assets_btn_frame = find_btn_frame(self.gui.editor_assets_frame)
-        if assets_btn_frame:
-            ttk.Button(assets_btn_frame, text="+ Add", bootstyle="success-outline", command=self.add_asset_pattern, width=10).pack(pady=2)
-            ttk.Button(assets_btn_frame, text="Edit", bootstyle="info-outline", command=self.edit_asset_pattern, width=10).pack(pady=2)
-            ttk.Button(assets_btn_frame, text="Remove", bootstyle="danger-outline", command=self.remove_asset_pattern, width=10).pack(pady=2)
-
-        # Connect step management buttons
-        steps_frame = self.gui.editor_form.grid_slaves(row=12, column=0)[0]
-        for widget in steps_frame.winfo_children():
-            if isinstance(widget, ttk.Button):
-                text = widget.cget('text')
-                if text == "Add Step":
-                    widget.config(command=self.add_step)
-                elif text == "Edit Step":
-                    widget.config(command=self.edit_step)
-                elif text == "Remove Step":
-                    widget.config(command=self.remove_step)
+        for attr, handler in (
+            ("editor_add_new_button", self.add_new_component),
+            ("editor_delete_button", self.delete_component),
+            ("editor_edit_extras_button", self.open_component_extras_editor),
+            ("editor_scan_repo_button", self.autofill_from_github_repo),
+            ("editor_save_changes_button", self.save_changes),
+            ("editor_load_preset_button", self.load_editor_preset),
+            ("editor_save_preset_button", self.save_editor_preset),
+            ("editor_delete_preset_button", self.delete_editor_preset),
+            ("editor_add_step_button", self.add_step),
+            ("editor_edit_step_button", self.edit_step),
+            ("editor_remove_step_button", self.remove_step),
+        ):
+            getattr(self.gui, attr).config(command=handler)
+        frame = self.gui.editor_asset_buttons_frame
+        ttk.Button(frame, text=tr("+ Add"), bootstyle="success-outline", command=self.add_asset_pattern, width=10).pack(pady=2)
+        ttk.Button(frame, text=tr("Edit"), bootstyle="info-outline", command=self.edit_asset_pattern, width=10).pack(pady=2)
+        ttk.Button(frame, text=tr("Remove"), bootstyle="danger-outline", command=self.remove_asset_pattern, width=10).pack(pady=2)
 
     def _parse_github_repo(self, repo_value):
         """Return owner/repo from a GitHub repo field or URL."""
@@ -236,7 +199,7 @@ class ComponentEditor:
             return
 
         dialog = ttk.Toplevel(self.gui.root)
-        dialog.title(f"Component Extras - {comp_data.get('name', comp_id)}")
+        dialog.title(tr(f"Component Extras - {comp_data.get('name', comp_id)}"))
         dialog.geometry(f"{min(1080, max(760, self.gui.root.winfo_screenwidth()-100))}x{min(620, max(460, self.gui.root.winfo_screenheight()-100))}")
         dialog.minsize(720, 440)
         dialog.transient(self.gui.root)
@@ -268,10 +231,10 @@ class ComponentEditor:
             selectmode='browse',
             bootstyle="primary"
         )
-        extras_tree.heading('enabled', text='On', anchor=CENTER)
-        extras_tree.heading('type', text='Type', anchor=CENTER)
-        extras_tree.heading('target', text='Target Path', anchor=W)
-        extras_tree.heading('source', text='Source', anchor=W)
+        extras_tree.heading('enabled', text=tr('On'), anchor=CENTER)
+        extras_tree.heading('type', text=tr('Type'), anchor=CENTER)
+        extras_tree.heading('target', text=tr('Target Path'), anchor=W)
+        extras_tree.heading('source', text=tr('Source'), anchor=W)
         extras_tree.column('enabled', width=45, minwidth=40, anchor=CENTER, stretch=False)
         extras_tree.column('type', width=70, minwidth=60, anchor=CENTER, stretch=False)
         extras_tree.column('target', width=280, minwidth=160)
@@ -331,9 +294,9 @@ class ComponentEditor:
                 source = extra.get('source', '')
                 extras_tree.insert('', END, iid=str(idx), values=(enabled, extra_type, target, source))
 
-            extras_status.config(text=f"{len(extras)} extras")
+            extras_status.config(text=tr(f"{len(extras)} extras"))
             if hasattr(self.gui, 'editor_extras_info'):
-                self.gui.editor_extras_info.config(text=f"{len(extras)} extras")
+                self.gui.editor_extras_info.config(text=tr(f"{len(extras)} extras"))
 
         def persist():
             self.gui.components_data[comp_id] = comp_data
@@ -358,7 +321,7 @@ class ComponentEditor:
             if label.startswith("Target folder"):
                 ttk.Label(
                     frame,
-                    text="The selected file name will be kept automatically.",
+                    text=tr("The selected file name will be kept automatically."),
                     font=('TkDefaultFont', 8),
                     foreground='gray'
                 ).pack(anchor=W, pady=(0, 8))
@@ -381,15 +344,15 @@ class ComponentEditor:
 
             buttons = ttk.Frame(frame)
             buttons.pack(fill=X)
-            ttk.Button(buttons, text="OK", bootstyle="primary", command=accept).pack(side=RIGHT, padx=4)
-            ttk.Button(buttons, text="Cancel", bootstyle="secondary", command=prompt.destroy).pack(side=RIGHT, padx=4)
+            ttk.Button(buttons, text=tr("OK"), bootstyle="primary", command=accept).pack(side=RIGHT, padx=4)
+            ttk.Button(buttons, text=tr("Cancel"), bootstyle="secondary", command=prompt.destroy).pack(side=RIGHT, padx=4)
             prompt.bind('<Return>', lambda _event: accept())
             self.gui.center_window(prompt)
             prompt.wait_window()
             return result['target']
 
         def prompt_target_folder(title, default_value=""):
-            target = prompt_target(title, default_value, label="Target folder inside pack:", allow_empty=True)
+            target = prompt_target(title, default_value, label=tr("Target folder inside pack:"), allow_empty=True)
             if target is None:
                 return None
             if target == "":
@@ -472,7 +435,7 @@ class ComponentEditor:
                     return
 
             editor = ttk.Toplevel(dialog)
-            editor.title(f"Edit Text Extra - {target}")
+            editor.title(tr(f"Edit Text Extra - {target}"))
             editor.geometry("820x620")
             editor.transient(dialog)
             editor.grab_set()
@@ -510,15 +473,15 @@ class ComponentEditor:
                 persist()
                 editor.destroy()
 
-            ttk.Button(buttons, text="Save Text", bootstyle="success", command=save_text).pack(side=RIGHT, padx=4)
-            ttk.Button(buttons, text="Cancel", bootstyle="secondary", command=editor.destroy).pack(side=RIGHT, padx=4)
+            ttk.Button(buttons, text=tr("Save Text"), bootstyle="success", command=save_text).pack(side=RIGHT, padx=4)
+            ttk.Button(buttons, text=tr("Cancel"), bootstyle="secondary", command=editor.destroy).pack(side=RIGHT, padx=4)
             self.gui.center_window(editor)
 
         def add_file_extra(existing_index=None):
             extras = get_extras()
             extra = extras[existing_index] if existing_index is not None else None
             picked = filedialog.askopenfilename(
-                title="Select extra file",
+                title=tr("Select extra file"),
                 parent=dialog,
                 filetypes=[("All files", "*.*")]
             )
@@ -638,7 +601,7 @@ class ComponentEditor:
             if not self.gui.show_custom_confirm(
                 "Remove Extra",
                 f"Remove this component extra?\n\n{extra.get('target', '')}",
-                yes_text="Remove",
+                yes_text=tr("Remove"),
                 style="danger",
                 width=500,
                 height=240
@@ -647,13 +610,13 @@ class ComponentEditor:
             del get_extras()[idx]
             persist()
 
-        ttk.Button(button_frame, text="Add File", bootstyle="success-outline", command=lambda: add_file_extra()).pack(fill=X, pady=3)
-        ttk.Button(button_frame, text="Scan Folder", bootstyle="primary", command=scan_extras_folder).pack(fill=X, pady=3)
-        ttk.Button(button_frame, text="Edit", bootstyle="info-outline", command=edit_selected).pack(fill=X, pady=3)
-        ttk.Button(button_frame, text="Edit Target Path", bootstyle="info-outline", command=edit_target_path).pack(fill=X, pady=3)
-        ttk.Button(button_frame, text="Enable/Disable", bootstyle="warning-outline", command=toggle_selected).pack(fill=X, pady=3)
-        ttk.Button(button_frame, text="Remove", bootstyle="danger-outline", command=remove_selected).pack(fill=X, pady=3)
-        ttk.Button(button_frame, text="Close", bootstyle="secondary", command=dialog.destroy).pack(side=BOTTOM, fill=X, pady=3)
+        ttk.Button(button_frame, text=tr("Add File"), bootstyle="success-outline", command=lambda: add_file_extra()).pack(fill=X, pady=3)
+        ttk.Button(button_frame, text=tr("Scan Folder"), bootstyle="primary", command=scan_extras_folder).pack(fill=X, pady=3)
+        ttk.Button(button_frame, text=tr("Edit"), bootstyle="info-outline", command=edit_selected).pack(fill=X, pady=3)
+        ttk.Button(button_frame, text=tr("Edit Target Path"), bootstyle="info-outline", command=edit_target_path).pack(fill=X, pady=3)
+        ttk.Button(button_frame, text=tr("Enable/Disable"), bootstyle="warning-outline", command=toggle_selected).pack(fill=X, pady=3)
+        ttk.Button(button_frame, text=tr("Remove"), bootstyle="danger-outline", command=remove_selected).pack(fill=X, pady=3)
+        ttk.Button(button_frame, text=tr("Close"), bootstyle="secondary", command=dialog.destroy).pack(side=BOTTOM, fill=X, pady=3)
 
         extras_tree.bind('<Double-Button-1>', lambda _event: edit_selected())
         refresh_list()
@@ -797,7 +760,7 @@ class ComponentEditor:
 
         if not self.gui.show_custom_confirm("Delete Preset",
                                             f"Delete preset '{preset_name}'?",
-                                            yes_text="Delete",
+                                            yes_text=tr("Delete"),
                                             style="danger"):
             return
 
@@ -834,7 +797,7 @@ class ComponentEditor:
 
         if hasattr(self.gui, 'editor_extras_info'):
             extras_count = len(comp_data.get('component_extras', []))
-            self.gui.editor_extras_info.config(text=f"{extras_count} extras")
+            self.gui.editor_extras_info.config(text=tr(f"{extras_count} extras"))
 
         # Enhanced description handling - supports both dict and string formats
         self.gui.editor_description.delete('1.0', END)
@@ -862,8 +825,8 @@ class ComponentEditor:
             self.gui.editor_url.insert(0, comp_data.get('repo', ''))
 
             # Load processing steps for direct_url
-            self.gui.editor_steps_info.config(text="(direct URL)")
-            steps = comp_data.get('processing_steps', [])
+            self.gui.editor_steps_info.config(text=tr("(direct URL)"))
+            steps = comp_data['asset_patterns'][0]['processing_steps']
             for step in steps:
                 action = step.get('action', 'N/A')
                 details = ', '.join([f"{k}='{v}'" for k, v in step.items() if k != 'action'])
@@ -873,33 +836,11 @@ class ComponentEditor:
             self.gui.editor_repo.delete(0, END)
             self.gui.editor_repo.insert(0, comp_data.get('repo', ''))
 
-            # Check if multi-asset or single asset
-            if 'asset_patterns' in comp_data:
-                # Multi-asset format - populate assets list and temp storage
-                self.temp_asset_configs.clear()
-                for asset_config in comp_data['asset_patterns']:
-                    pattern = asset_config.get('pattern', '')
-                    item_id = self.gui.editor_assets_list.insert('', END, values=(pattern,))
-                    self.temp_asset_configs[item_id] = asset_config
-            else:
-                # Single asset format - for backward compatibility
-                # Need to show the legacy pattern field and hide the multi-asset UI
-                self.gui.editor_assets_label.grid_remove()
-                self.gui.editor_assets_frame.grid_remove()
-                self.gui.editor_pattern_label.grid(row=8, column=0, sticky='w', pady=5, padx=(0, 10))
-                self.gui.editor_pattern.grid(row=8, column=1, sticky='ew', pady=5, padx=(0, 10))
-
-                self.gui.editor_pattern.delete(0, END)
-                self.gui.editor_pattern.insert(0, comp_data.get('asset_pattern', ''))
-
-                # Load legacy processing steps
-                self.gui.editor_steps_info.config(text="(legacy single-asset format)")
-                steps = comp_data.get('processing_steps', [])
-                for step in steps:
-                    action = step.get('action', 'N/A')
-                    details = ', '.join([f"{k}='{v}'" for k, v in step.items() if k != 'action'])
-                    display = f"{action}: {details}" if details else action
-                    self.gui.editor_steps_list.insert('', END, values=(display,))
+            self.temp_asset_configs.clear()
+            for asset_config in comp_data['asset_patterns']:
+                pattern = asset_config.get('pattern', '')
+                item_id = self.gui.editor_assets_list.insert('', END, values=(pattern,))
+                self.temp_asset_configs[item_id] = asset_config
 
     def on_asset_selection_change(self, event):
         """Handle asset pattern selection and load its processing steps"""
@@ -907,7 +848,7 @@ class ComponentEditor:
         if not selected:
             self.selected_asset_item = None
             self.clear_steps_list()
-            self.gui.editor_steps_info.config(text="(no asset selected)")
+            self.gui.editor_steps_info.config(text=tr("(no asset selected)"))
             return
 
         item_id = selected[0]
@@ -917,7 +858,7 @@ class ComponentEditor:
         if item_id in self.temp_asset_configs:
             asset_config = self.temp_asset_configs[item_id]
             pattern = asset_config.get('pattern', 'Unknown')
-            self.gui.editor_steps_info.config(text=f"{pattern}")
+            self.gui.editor_steps_info.config(text=tr(f"{pattern}"))
 
             # Load processing steps
             self.clear_steps_list()
@@ -949,9 +890,9 @@ class ComponentEditor:
         self.temp_asset_configs.clear()
         self.selected_asset_item = None
         self.clear_steps_list()
-        self.gui.editor_steps_info.config(text="(no asset selected)")
+        self.gui.editor_steps_info.config(text=tr("(no asset selected)"))
         if hasattr(self.gui, 'editor_extras_info'):
-            self.gui.editor_extras_info.config(text="0 extras")
+            self.gui.editor_extras_info.config(text=tr("0 extras"))
 
     def add_new_component(self):
         """Add new component with proper initialization"""
@@ -959,7 +900,7 @@ class ComponentEditor:
         if self.current_selection:
             if not self.gui.show_custom_confirm("Unsaved Changes",
                                                 "You may have unsaved changes. Continue to add new component?",
-                                                yes_text="Continue"):
+                                                yes_text=tr("Continue")):
                 return
 
         self.current_selection = None
@@ -986,7 +927,7 @@ class ComponentEditor:
         
         comp_name = self.gui.components_data[self.current_selection].get('name', self.current_selection)
         if not self.gui.show_custom_confirm("Confirm Delete", f"Are you sure you want to permanently delete '{comp_name}'?",
-                                            yes_text="Delete", style="danger"):
+                                            yes_text=tr("Delete"), style="danger"):
             return
 
         # Delete from data
@@ -1065,7 +1006,6 @@ class ComponentEditor:
                 comp_id_entry.config(state=DISABLED if not is_new_component else NORMAL)
                 return
             repo_value = url
-            asset_pattern = "not_applicable"
 
             # Extract version from URL (e.g., .../658/DBI.nro -> "658")
             import re
@@ -1085,28 +1025,13 @@ class ComponentEditor:
             self.gui.editor_repo.delete(0, END)
             self.gui.editor_repo.insert(0, repo)
 
-            # Check if using multi-asset or single-asset format
-            asset_list_items = self.gui.editor_assets_list.get_children()
-
-            if asset_list_items:
-                # Multi-asset format - must have at least one asset
-                repo_value = repo
-                asset_pattern = None  # Not used in multi-asset format
-                extracted_version = None
-            else:
-                # Single-asset format (backward compatibility)
-                pattern = self.gui.editor_pattern.get().strip()
-                if not pattern:
-                    self.gui.show_custom_info("Missing Asset Pattern",
-                                             "Please add at least one asset pattern.\n\n"
-                                             "Click '+ Add' in the Asset Patterns section to add patterns with their processing steps.\n\n"
-                                             "This new format allows each asset to have its own processing steps for better flexibility.",
-                                             height=320)
-                    comp_id_entry.config(state=DISABLED if not is_new_component else NORMAL)
-                    return
-                repo_value = repo
-                asset_pattern = pattern
-                extracted_version = None  # Will be fetched later
+            if not self.gui.editor_assets_list.get_children():
+                self.gui.show_custom_info("Missing Asset Pattern",
+                                          "Please add at least one asset pattern.")
+                comp_id_entry.config(state=DISABLED if not is_new_component else NORMAL)
+                return
+            repo_value = repo
+            extracted_version = None
 
         # Collect data from form
         # Preserve existing asset_info or create new one
@@ -1162,31 +1087,22 @@ class ComponentEditor:
                             })
 
                 new_data['asset_patterns'] = asset_patterns
-            else:
-                # Single-asset format (backward compatibility)
-                # This format is deprecated but still supported for existing components
-                new_data['asset_pattern'] = asset_pattern
-                # Read processing_steps from the UI (user may have edited them)
-                processing_steps = []
-                for item_id in self.gui.editor_steps_list.get_children():
-                    step_str = self.gui.editor_steps_list.item(item_id, 'values')[0]
-                    processing_steps.append(self._parse_step_string(step_str))
-                new_data['processing_steps'] = processing_steps
         else:
-            # direct_url source type - read processing_steps from UI
-            new_data['asset_pattern'] = asset_pattern
             processing_steps = []
             for item_id in self.gui.editor_steps_list.get_children():
                 step_str = self.gui.editor_steps_list.item(item_id, 'values')[0]
                 processing_steps.append(self._parse_step_string(step_str))
-            new_data['processing_steps'] = processing_steps
+            new_data['asset_patterns'] = [{
+                'pattern': 'not_applicable',
+                'processing_steps': processing_steps
+            }]
 
         # If we are renaming a component (ID changed), we need to remove the old one
         if not is_new_component and comp_id != self.current_selection:
             if not self.gui.show_custom_confirm("Confirm ID Change",
                                                 f"Changing the component ID from '{self.current_selection}' to '{comp_id}'.\n\n"
                                                 "This will create a new component entry. Continue?",
-                                                yes_text="Yes, Change ID"):
+                                                yes_text=tr("Yes, Change ID")):
                 comp_id_entry.config(state=DISABLED)
                 return
             del self.gui.components_data[self.current_selection]
@@ -1267,10 +1183,6 @@ class ComponentEditor:
         if self.selected_asset_item:
             return True
 
-        # Mode 2: Legacy single-asset format
-        if self.gui.editor_steps_info.cget('text') == "(legacy single-asset format)":
-            return True
-
         # Mode 3: Direct URL source type (single file with processing steps)
         # Check both existing component data and the UI dropdown value
         source_type = self.gui.editor_source_type.get()
@@ -1288,9 +1200,9 @@ class ComponentEditor:
         return False
 
     def add_step(self):
-        """Add a processing step to the selected asset pattern, legacy component, or direct_url component"""
+        """Add a processing step to the selected asset pattern, or direct_url component"""
         # Check if we're in a mode that allows direct step editing
-        # Modes: legacy single-asset, direct_url, or asset pattern selected
+        # Modes: direct_url or asset pattern selected
         can_edit_steps = self._can_edit_processing_steps()
 
         if not can_edit_steps:
@@ -1337,7 +1249,7 @@ class ComponentEditor:
 
         if self.gui.show_custom_confirm("Confirm Remove",
                                         "Remove this processing step?",
-                                        yes_text="Remove",
+                                        yes_text=tr("Remove"),
                                         style="danger"):
             item_id = selected[0]
             self.gui.editor_steps_list.delete(item_id)
@@ -1346,7 +1258,7 @@ class ComponentEditor:
             if self.selected_asset_item:
                 self._update_asset_config_steps()
             else:
-                # For direct_url and legacy single-asset, no temp storage to update
+                # For direct_url, no temp storage to update
                 pass
 
     def _show_step_dialog(self, step_to_edit=None, item_id=None):
@@ -1364,7 +1276,7 @@ class ComponentEditor:
         form_frame = ttk.Frame(step_dialog, padding=15)
         form_frame.pack(fill=BOTH, expand=False, side=TOP)
 
-        ttk.Label(form_frame, text="Action:", font=('TkDefaultFont', 9, 'bold')).pack(pady=(5, 2), anchor=W)
+        ttk.Label(form_frame, text=tr("Action:"), font=('TkDefaultFont', 9, 'bold')).pack(pady=(5, 2), anchor=W)
         action_var = ttk.StringVar()
         action_combo = ttk.Combobox(form_frame, textvariable=action_var, width=40, state='readonly')
         action_combo['values'] = ['unzip_to_root', 'unzip_to_path', 'copy_file', 'copy_file_to_auto_folder', 'find_and_rename', 'delete_file', 'find_and_copy', 'unzip_subfolder_to_path']
@@ -1390,7 +1302,7 @@ class ComponentEditor:
             action = action_var.get()
 
             if action == 'unzip_to_path':
-                ttk.Label(fields_frame, text="Target Path:", font=('TkDefaultFont', 9)).pack(pady=5, anchor=W)
+                ttk.Label(fields_frame, text=tr("Target Path:"), font=('TkDefaultFont', 9)).pack(pady=5, anchor=W)
                 path_entry = ttk.Entry(fields_frame, width=50)
                 path_entry.pack(pady=5, fill=X)
                 field_widgets['target_path'] = path_entry
@@ -1398,18 +1310,18 @@ class ComponentEditor:
                     path_entry.insert(0, step_to_edit['target_path'])
 
                 # Add helpful hint
-                ttk.Label(fields_frame, text="Example: switch/DBI/ or atmosphere/contents/",
+                ttk.Label(fields_frame, text=tr("Example: switch/DBI/ or atmosphere/contents/"),
                          font=('TkDefaultFont', 8), foreground='gray').pack(pady=(0, 5), anchor=W)
 
             elif action == 'unzip_subfolder_to_path':
-                ttk.Label(fields_frame, text="Source Subfolder:", font=('TkDefaultFont', 9)).pack(pady=5, anchor=W)
+                ttk.Label(fields_frame, text=tr("Source Subfolder:"), font=('TkDefaultFont', 9)).pack(pady=5, anchor=W)
                 subfolder_entry = ttk.Entry(fields_frame, width=50)
                 subfolder_entry.pack(pady=5, fill=X)
                 field_widgets['subfolder_name'] = subfolder_entry
                 if step_to_edit and 'subfolder_name' in step_to_edit:
                     subfolder_entry.insert(0, step_to_edit['subfolder_name'])
 
-                ttk.Label(fields_frame, text="Target Path (optional):", font=('TkDefaultFont', 9)).pack(pady=5, anchor=W)
+                ttk.Label(fields_frame, text=tr("Target Path (optional):"), font=('TkDefaultFont', 9)).pack(pady=5, anchor=W)
                 target_entry = ttk.Entry(fields_frame, width=50)
                 target_entry.pack(pady=5, fill=X)
                 field_widgets['target_path'] = target_entry
@@ -1417,21 +1329,21 @@ class ComponentEditor:
                     target_entry.insert(0, step_to_edit['target_path'])
 
                 # Add helpful hints
-                ttk.Label(fields_frame, text="Source: e.g., 'SdOut' or 'theme-patches-master/systemPatches'",
+                ttk.Label(fields_frame, text=tr("Source: e.g., 'SdOut' or 'theme-patches-master/systemPatches'"),
                          font=('TkDefaultFont', 8), foreground='gray').pack(pady=(0, 2), anchor=W)
-                ttk.Label(fields_frame, text="Target: e.g., 'themes/' or leave empty for root",
+                ttk.Label(fields_frame, text=tr("Target: e.g., 'themes/' or leave empty for root"),
                          font=('TkDefaultFont', 8), foreground='gray').pack(pady=(0, 5), anchor=W)
 
             elif action in ['copy_file', 'copy_file_to_auto_folder', 'find_and_copy', 'find_and_rename']:
                 if action in ['find_and_rename', 'find_and_copy']:
-                    ttk.Label(fields_frame, text="Source File Pattern:", font=('TkDefaultFont', 9)).pack(pady=5, anchor=W)
+                    ttk.Label(fields_frame, text=tr("Source File Pattern:"), font=('TkDefaultFont', 9)).pack(pady=5, anchor=W)
                     pattern_entry = ttk.Entry(fields_frame, width=50)
                     pattern_entry.pack(pady=5, fill=X)
                     field_widgets['source_file_pattern'] = pattern_entry
                     if step_to_edit and 'source_file_pattern' in step_to_edit:
                         pattern_entry.insert(0, step_to_edit['source_file_pattern'])
 
-                ttk.Label(fields_frame, text="Target Path:", font=('TkDefaultFont', 9)).pack(pady=5, anchor=W)
+                ttk.Label(fields_frame, text=tr("Target Path:"), font=('TkDefaultFont', 9)).pack(pady=5, anchor=W)
                 target_entry = ttk.Entry(fields_frame, width=50)
                 target_entry.pack(pady=5, fill=X)
                 field_widgets['target_path'] = target_entry
@@ -1440,13 +1352,13 @@ class ComponentEditor:
 
                 # Add helpful hint for copy_file_to_auto_folder
                 if action == 'copy_file_to_auto_folder':
-                    ttk.Label(fields_frame, text="A folder will be auto-created from the filename (without extension)",
+                    ttk.Label(fields_frame, text=tr("A folder will be auto-created from the filename (without extension)"),
                              font=('TkDefaultFont', 8), foreground='gray').pack(pady=(0, 5), anchor=W)
-                    ttk.Label(fields_frame, text="Example: switch/ creates switch/FilenameWithoutExt/Filename.ext",
+                    ttk.Label(fields_frame, text=tr("Example: switch/ creates switch/FilenameWithoutExt/Filename.ext"),
                              font=('TkDefaultFont', 8), foreground='gray').pack(pady=(0, 5), anchor=W)
 
                 if action == 'find_and_rename':
-                    ttk.Label(fields_frame, text="Target Filename:", font=('TkDefaultFont', 9)).pack(pady=5, anchor=W)
+                    ttk.Label(fields_frame, text=tr("Target Filename:"), font=('TkDefaultFont', 9)).pack(pady=5, anchor=W)
                     filename_entry = ttk.Entry(fields_frame, width=50)
                     filename_entry.pack(pady=5, fill=X)
                     field_widgets['target_filename'] = filename_entry
@@ -1454,7 +1366,7 @@ class ComponentEditor:
                         filename_entry.insert(0, step_to_edit['target_filename'])
 
             elif action == 'delete_file':
-                ttk.Label(fields_frame, text="Path to Delete:", font=('TkDefaultFont', 9)).pack(pady=5, anchor=W)
+                ttk.Label(fields_frame, text=tr("Path to Delete:"), font=('TkDefaultFont', 9)).pack(pady=5, anchor=W)
                 path_entry = ttk.Entry(fields_frame, width=50)
                 path_entry.pack(pady=5, fill=X)
                 field_widgets['path'] = path_entry
@@ -1499,8 +1411,8 @@ class ComponentEditor:
 
             step_dialog.destroy()
 
-        ttk.Button(button_frame, text="Save Step", command=save_step, bootstyle="success").pack(side=LEFT, padx=5)
-        ttk.Button(button_frame, text="Cancel", command=step_dialog.destroy, bootstyle="secondary").pack(side=LEFT, padx=5)
+        ttk.Button(button_frame, text=tr("Save Step"), command=save_step, bootstyle="success").pack(side=LEFT, padx=5)
+        ttk.Button(button_frame, text=tr("Cancel"), command=step_dialog.destroy, bootstyle="secondary").pack(side=LEFT, padx=5)
 
         self.gui.center_window(step_dialog)
 
@@ -1536,7 +1448,7 @@ class ComponentEditor:
         form_frame.pack(fill=BOTH, expand=True)
 
         # Asset pattern entry
-        ttk.Label(form_frame, text="Asset Pattern:", font=('TkDefaultFont', 9, 'bold')).pack(pady=(5, 5), anchor=W)
+        ttk.Label(form_frame, text=tr("Asset Pattern:"), font=('TkDefaultFont', 9, 'bold')).pack(pady=(5, 5), anchor=W)
         pattern_entry = ttk.Entry(form_frame, width=50)
         pattern_entry.pack(pady=(0, 10), fill=X)
 
@@ -1544,7 +1456,7 @@ class ComponentEditor:
             pattern_entry.insert(0, asset_to_edit.get('pattern', ''))
 
         # Info label
-        ttk.Label(form_frame, text="Note: After adding/editing, select the asset above to manage its processing steps.",
+        ttk.Label(form_frame, text=tr("Note: After adding/editing, select the asset above to manage its processing steps."),
                  font=('TkDefaultFont', 8), foreground='gray', wraplength=450).pack(pady=(5, 15), anchor=W)
 
         # Save/Cancel buttons
@@ -1583,8 +1495,8 @@ class ComponentEditor:
 
             asset_dialog.destroy()
 
-        ttk.Button(button_frame, text="Save", command=save_asset, bootstyle="success").pack(side=LEFT, padx=5)
-        ttk.Button(button_frame, text="Cancel", command=asset_dialog.destroy, bootstyle="secondary").pack(side=LEFT, padx=5)
+        ttk.Button(button_frame, text=tr("Save"), command=save_asset, bootstyle="success").pack(side=LEFT, padx=5)
+        ttk.Button(button_frame, text=tr("Cancel"), command=asset_dialog.destroy, bootstyle="secondary").pack(side=LEFT, padx=5)
 
         self.gui.center_window(asset_dialog)
 
@@ -1624,13 +1536,13 @@ class ComponentEditor:
             self.gui.show_custom_info("No Selection", "Please select an asset to remove.")
             return
 
-        if self.gui.show_custom_confirm("Confirm Remove", "Remove this asset pattern?", yes_text="Remove", style="danger"):
+        if self.gui.show_custom_confirm("Confirm Remove", "Remove this asset pattern?", yes_text=tr("Remove"), style="danger"):
             for item in selected:
                 # Clear steps if this is the currently selected asset
                 if item == self.selected_asset_item:
                     self.selected_asset_item = None
                     self.clear_steps_list()
-                    self.gui.editor_steps_info.config(text="(no asset selected)")
+                    self.gui.editor_steps_info.config(text=tr("(no asset selected)"))
 
                 # Remove from temp configs and list
                 if item in self.temp_asset_configs:

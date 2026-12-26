@@ -23,4 +23,4 @@ if ! cmp -s requirements.txt "$VENV/requirements-installed.txt"; then
     "$VENV/bin/python" -m pip install -r requirements.txt
     cp requirements.txt "$VENV/requirements-installed.txt"
 fi
-exec "$VENV/bin/python" "$ROOT/hatskitpro.py" "$@"
+exec "$VENV/bin/python" "$ROOT/switch_pack_manager.py" "$@"
