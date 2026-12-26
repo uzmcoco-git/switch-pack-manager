@@ -66,23 +66,6 @@ To migrate an existing local HATSKitPro setup, keep a separate copy of `componen
 3. **Manager:** browse to the **mount root** of your SD card (for example, `/run/media/USER/CARD` on Fedora or `/Volumes/CARD` on macOS). Select a valid local pack ZIP and review the installation confirmation. Installation stages and checks the archive, then backs up affected files before writing. The Manager can make a manual managed-file backup, move components to Trash and restore their actual backed-up files.
 4. **Extra Config:** select your card, review settings and confirm the exact destination. A backup is created before changing configuration. The app cannot guarantee console safety or prevent online-service bans.
 
-### What is new in v0.2.1 (candidate)
-
-- Scan Repo displays the latest published release, date and safe asset filenames. Select files to add; existing fields and processing steps are preserved. No asset is downloaded by scanning.
-- Shared category ordering in the builder, editor and local catalog. Saving, deletion, version checks and catalog updates preserve unrelated data; unsaved edits prompt for Save / Discard / Cancel.
-- Separate available release information from successfully downloaded asset provenance. Validated builds record actual release tags (unknown for unattested direct URLs), asset filenames, sizes, SHA-256 and verification status in the local catalog and root `manifest.json`.
-- The validated ZIP also includes `component_version.txt` with the readable package and component version report. Legacy `HATS_VERSION.txt` remains supported by backup/install cleanup.
-- All twelve processing actions validate fields and pack-relative targets; missing required matches or conflicting destinations stop the build. An absent optional `delete_file` match is harmless. Four new actions support renaming on copy, folder copying, moving and archive exclusions.
-
-### What is new in v0.2.0
-
-- Built-in **Minimal**, **Standard** and **Custom** profiles; user profiles are not overwritten.
-- File → Review Catalog Updates shows changed definitions and lets you select additions/replacements. Unselected entries and custom extras remain intact.
-- Manager → Compare / Preview is read-only: inspect the removable device, capacity, component versions, added/changed/unchanged/removed files, conflicts and backup space. Changed inputs are checked again before writing.
-- Shared download engine with cancellation, integrity checking, verified cache reuse and a confirmed cache-only cleanup under Settings → Download Cache. Firmware downloads remain separately stored, not selected as HATS packs.
-- Operation History stores bounded local action, status, timestamp and count, not tokens, card identifiers or private paths.
-- Help → Check for App Updates checks the official project releases including previews; never automatically installs updates.
-
 ### Asset processing steps
 
 The processing engine supports `unzip_to_root`, `unzip_to_path`, `unzip_subfolder_to_path` (including wildcard subfolder selection), `copy_file`, `copy_file_to_auto_folder`, `find_and_rename`, `find_and_copy`, `delete_file`, `copy_file_as`, `copy_folder`, `move_path` and `exclude_files`. Paths are pack-relative; absolute paths, traversal, symbolic links, conflicting archive names and oversized archives are rejected.
@@ -113,10 +96,11 @@ python -m pip install -r requirements.txt
 python -m unittest discover -s tests -v
 ```
 
-See [TESTING.md](TESTING.md) and [TEST_RESULTS.md](TEST_RESULTS.md). Physical Linux/macOS desktop and SD-card tests are pending; this is a candidate, not a stable release.
+See [TESTING.md](TESTING.md) and [TEST_RESULTS.md](TEST_RESULTS.md). Physical Linux/macOS desktop and SD-card tests are pending; see the [release notes](https://github.com/uzmcoco-git/switch-pack-manager/releases) for current verification status.
 
 ## Development
 
+- [Release notes](https://github.com/uzmcoco-git/switch-pack-manager/releases)
 - [Changelog](CHANGELOG.md)
 - [Contributing](CONTRIBUTING.md)
 - [Security](SECURITY.md)

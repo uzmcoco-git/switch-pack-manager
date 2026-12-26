@@ -66,23 +66,6 @@ Eski yerel HATSKitPro kurulumunu taşımak için `components.json`, `presets.jso
 3. **Manager:** SD kartın **bağlama kökünü** seçin (örneğin Fedora'da `/run/media/USER/CARD`, macOS'ta `/Volumes/CARD`). Geçerli yerel paket ZIP'ini seçin ve kurulum onayını inceleyin. Kurulum arşivi hazırlayıp denetler, sonra yazmadan önce etkilenen dosyaları yedekler. Manager, yönetilen dosyaların elle yedeğini alabilir; bileşenleri Trash'e taşıyabilir ve gerçek yedek dosyalarını geri yükleyebilir.
 4. **Extra Config:** kartınızı seçin, ayarları inceleyin ve tam hedefi onaylayın. Yapılandırma değişikliğinden önce yedek oluşturulur. Uygulama konsol güvenliğini garanti edemez veya çevrimiçi hizmet yasaklarını önleyemez.
 
-### v0.2.1 yenilikleri (aday)
-
-- Depoyu Tara son yayımlanan sürümü, tarihi ve güvenli dosya adlarını gösterir. Eklenecek dosyaları seçin; mevcut alanlar ve işleme adımları korunur. Tarama dosya indirmez.
-- Paket oluşturucu, düzenleyici ve yerel katalog ortak kategori sıralamasını kullanır. Kayıt, silme, sürüm kontrolü ve katalog güncellemeleri ilgisiz verileri korur; kaydedilmemiş değişikliklerde Kaydet / At / İptal sorulur.
-- Mevcut sürüm bilgisi ile başarıyla indirilen dosya kaydı ayrıdır. Doğrulanmış paket oluşturmada gerçek sürüm etiketleri (doğrulanmamış doğrudan URL'ler için bilinmiyor), dosya adları, boyut, SHA-256 ve doğrulama durumu yerel kataloğa ve kökteki `manifest.json` dosyasına kaydedilir.
-- Doğrulanmış ZIP ayrıca okunabilir paket ve bileşen sürüm raporu olan `component_version.txt` dosyasını içerir. Eski `HATS_VERSION.txt` yedekleme ve kurulum temizliğinde desteklenmeye devam eder.
-- On iki işleme adımı alanları ve pakete göre hedefleri doğrular; eksik zorunlu eşleşme veya hedef çakışması paket oluşturmayı durdurur. İsteğe bağlı `delete_file` eşleşmesinin bulunmaması sorun değildir. Dört yeni işlem yeni adla kopyalama, klasör kopyalama, taşıma ve arşiv dışlama sağlar.
-
-### v0.2.0 yenilikleri
-
-- Yerleşik **Minimal**, **Standard** ve **Custom** profilleri; kullanıcı profillerinin üzerine yazılmaz.
-- Dosya → Katalog Güncellemelerini İncele, değişen tanımları gösterir ve eklenecek/değiştirilecek tanımları seçtirir. Seçilmeyen yerel kayıtlar ve özel ekstralar korunur.
-- Yönetici → Karşılaştır / Önizle salt okunurdur: çıkarılabilir aygıtı, kapasiteyi, bileşen sürümlerini, eklenecek/değişen/değişmeyen/kaldırılacak dosyaları, çakışmaları ve yedek alanını inceleyin. Yazmadan önce değişiklikler yeniden kontrol edilir.
-- İptal, bütünlük kontrolü, doğrulanmış önbellek kullanımı sunan ortak indirme motoru ve Ayarlar → İndirme Önbelleği altında onaylı yalnızca önbellek temizliği. Firmware ayrı kaydedilir, HATS paketi olarak seçilmez.
-- İşlem Geçmişi sınırlı yerel işlem, durum, zaman ve adet kaydı tutar; token, kart kimliği veya özel yol saklamaz.
-- Yardım → Uygulama Güncellemesini Kontrol Et, ön sürümler dahil resmi proje yayınlarını kontrol eder; güncellemeyi otomatik kurmaz.
-
 ### Dosya işleme adımları
 
 İşleme motoru `unzip_to_root`, `unzip_to_path`, `unzip_subfolder_to_path` (jokerli alt klasör seçimi dahil), `copy_file`, `copy_file_to_auto_folder`, `find_and_rename`, `find_and_copy`, `delete_file`, `copy_file_as`, `copy_folder`, `move_path` ve `exclude_files` işlemlerini destekler. Yollar pakete göredir; mutlak yollar, dizin dışına çıkma, sembolik bağlantılar, çakışan arşiv adları ve aşırı büyük arşivler reddedilir.
@@ -113,10 +96,11 @@ python -m pip install -r requirements.txt
 python -m unittest discover -s tests -v
 ```
 
-[TESTING.md](TESTING.md) ve [TEST_RESULTS.md](TEST_RESULTS.md) belgelerine bakın. Fiziksel Linux/macOS masaüstü ve SD kart testleri beklenmektedir; bu kararlı sürüm değil, aday sürümdür.
+[TESTING.md](TESTING.md) ve [TEST_RESULTS.md](TEST_RESULTS.md) belgelerine bakın. Fiziksel Linux/macOS masaüstü ve SD kart testleri beklenmektedir; güncel doğrulama durumu için [sürüm notlarına](https://github.com/uzmcoco-git/switch-pack-manager/releases) bakın.
 
 ## Geliştirme
 
+- [Sürüm notları](https://github.com/uzmcoco-git/switch-pack-manager/releases)
 - [Değişiklik günlüğü](CHANGELOG.md)
 - [Katkıda bulunma](CONTRIBUTING.md)
 - [Güvenlik](SECURITY.md)
