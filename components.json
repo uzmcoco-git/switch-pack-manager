@@ -1,339 +1,4 @@
 {
-  "90dns_tester": {
-    "asset_info": {
-      "version": "v1.1.0"
-    },
-    "asset_patterns": [
-      {
-        "pattern": "Switch_90DNS_tester.nro",
-        "processing_steps": [
-          {
-            "action": "copy_file_to_auto_folder",
-            "target_path": "switch/"
-          }
-        ]
-      }
-    ],
-    "category": "Homebrew Apps",
-    "description": "Tests if 90DNS is configured correctly.",
-    "name": "Switch 90DNS Tester",
-    "repo": "meganukebmp/Switch_90DNS_tester",
-    "source_type": "github_release"
-  },
-  "Cyberfoil": {
-    "asset_info": {
-      "version": "1.4.5"
-    },
-    "asset_patterns": [
-      {
-        "pattern": "cyberfoil.zip",
-        "processing_steps": [
-          {
-            "action": "unzip_to_root"
-          }
-        ]
-      }
-    ],
-    "category": "Homebrew Apps",
-    "description": "A NSP, NSZ, XCI, XCZ Installer",
-    "name": "Cyberfoil",
-    "repo": "luketanti/CyberFoil",
-    "source_type": "github_release"
-  },
-  "DBI_EN": {
-    "asset_info": {
-      "version": "895"
-    },
-    "asset_patterns": [
-      {
-        "pattern": "DBI.nro",
-        "processing_steps": [
-          {
-            "action": "copy_file",
-            "target_path": "switch/DBI"
-          }
-        ]
-      },
-      {
-        "pattern": "translation_engb.bin",
-        "processing_steps": [
-          {
-            "action": "copy_file",
-            "target_path": "switch/DBI"
-          },
-          {
-            "action": "find_and_rename",
-            "source_file_pattern": "translation_engb.bin",
-            "target_filename": "translation.bin",
-            "target_path": "switch/DBI"
-          }
-        ]
-      }
-    ],
-    "category": "Homebrew Apps",
-    "component_extras": [
-      {
-        "enabled": true,
-        "overwrite": true,
-        "source": "assets/component_extras/DBI_EN/switch/DBI/dbi.config",
-        "target": "switch/DBI/dbi.config",
-        "type": "text"
-      }
-    ],
-    "description": "DBI English (Unofficial)",
-    "name": "DBI English (Unofficial)",
-    "repo": "rashevskyv/DBIPatcher",
-    "source_type": "github_release"
-  },
-  "Daybreak": {
-    "asset_info": {
-      "version": "1.0.0"
-    },
-    "asset_patterns": [
-      {
-        "pattern": "daybreak-*.zip",
-        "processing_steps": [
-          {
-            "action": "unzip_to_root"
-          }
-        ]
-      }
-    ],
-    "category": "Homebrew Apps",
-    "description": "A modified and safer Daybreak to update firmware version.",
-    "name": "Daybreak",
-    "repo": "sthetix/daybreak",
-    "source_type": "github_release"
-  },
-  "Disable_remap_dialog": {
-    "asset_info": {
-      "version": "v1.0.13"
-    },
-    "asset_patterns": [
-      {
-        "pattern": "disable_remap_dialog.zip",
-        "processing_steps": [
-          {
-            "action": "unzip_to_root"
-          }
-        ]
-      }
-    ],
-    "category": "Patches",
-    "description": "Nintendo Switch exefs patches for qlaunch to remove the annoying dialog that appears when controller button remapping is active",
-    "name": "Disable remap dialog",
-    "repo": "ndeadly/disable_remap_dialog",
-    "source_type": "github_release"
-  },
-  "DowngradeFixer": {
-    "asset_info": {
-      "version": "1.0.1"
-    },
-    "asset_patterns": [
-      {
-        "pattern": "DowngradeFixer-*.zip",
-        "processing_steps": [
-          {
-            "action": "unzip_to_root"
-          }
-        ]
-      }
-    ],
-    "category": "Payloads",
-    "description": "Payload to fix the brick when downgrading from 21.X.X to 20.X.X",
-    "name": "DowngradeFixer",
-    "repo": "sthetix/DowngradeFixer",
-    "source_type": "github_release"
-  },
-  "FPSLocker": {
-    "asset_info": {
-      "version": "3.3.2"
-    },
-    "asset_patterns": [
-      {
-        "pattern": "FPSLocker.ovl",
-        "processing_steps": [
-          {
-            "action": "copy_file",
-            "target_path": "/switch/.overlays/"
-          }
-        ]
-      }
-    ],
-    "category": "Tesla Overlays",
-    "description": "Set custom FPS in Nintendo Switch games",
-    "name": "FPSLocker",
-    "repo": "masagrator/FPSLocker",
-    "source_type": "github_release"
-  },
-  "FuseCheck": {
-    "asset_info": {
-      "version": "1.0.4"
-    },
-    "asset_patterns": [
-      {
-        "pattern": "FuseCheck*.zip",
-        "processing_steps": [
-          {
-            "action": "unzip_to_root"
-          }
-        ]
-      }
-    ],
-    "category": "Payloads",
-    "description": "",
-    "name": "FuseCheck",
-    "repo": "sthetix/FuseCheck",
-    "source_type": "github_release"
-  },
-  "Goldleaf": {
-    "asset_info": {
-      "version": "1.2.0"
-    },
-    "asset_patterns": [
-      {
-        "pattern": "Goldleaf.nro",
-        "processing_steps": [
-          {
-            "action": "copy_file_to_auto_folder",
-            "target_path": "switch/"
-          }
-        ]
-      }
-    ],
-    "category": "Homebrew Apps",
-    "description": "Multipurpose homebrew tool for Nintendo Switch",
-    "name": "Goldleaf",
-    "repo": "XorTroll/Goldleaf",
-    "source_type": "github_release"
-  },
-  "HATS-Tools": {
-    "asset_info": {
-      "version": "1.6.3"
-    },
-    "asset_patterns": [
-      {
-        "pattern": "hats-tools-*.zip",
-        "processing_steps": [
-          {
-            "action": "unzip_to_root"
-          }
-        ]
-      }
-    ],
-    "category": "Homebrew Apps",
-    "description": "HATS Pack and firmware downloader, installer and uninstaller",
-    "name": "HATS-Tools",
-    "repo": "sthetix/HATS-Tools",
-    "source_type": "github_release"
-  },
-  "Lockpick_RCM_Pro": {
-    "asset_info": {
-      "version": "2.0.3"
-    },
-    "asset_patterns": [
-      {
-        "pattern": "Lockpick*.zip",
-        "processing_steps": [
-          {
-            "action": "unzip_to_root"
-          }
-        ]
-      }
-    ],
-    "category": "Payloads",
-    "description": "Prod.keys and Prodinfo dumper",
-    "name": "Lockpick_RCM_Pro",
-    "repo": "sthetix/Lockpick_RCM_Pro",
-    "source_type": "github_release"
-  },
-  "NetMan": {
-    "asset_info": {
-      "version": "2.0.0"
-    },
-    "asset_patterns": [
-      {
-        "pattern": "NetMan*.zip",
-        "processing_steps": [
-          {
-            "action": "unzip_to_root"
-          }
-        ]
-      }
-    ],
-    "category": "Payloads",
-    "description": "Nintendo Switch network configuration tool for managing online/offline modes",
-    "name": "NetMan",
-    "repo": "sthetix/NetMan",
-    "source_type": "github_release"
-  },
-  "NxThemeInstaller": {
-    "asset_info": {
-      "version": "nxt-2.9"
-    },
-    "asset_patterns": [
-      {
-        "pattern": "NXThemesInstaller.nro",
-        "processing_steps": [
-          {
-            "action": "copy_file_to_auto_folder",
-            "target_path": "switch/"
-          }
-        ]
-      }
-    ],
-    "category": "Homebrew Apps",
-    "description": "Nintendo Switch Theme Installer",
-    "name": "NxThemeInstaller",
-    "repo": "exelix11/SwitchThemeInjector",
-    "source_type": "github_release"
-  },
-  "SaltyNX": {
-    "asset_info": {
-      "version": "1.8.1"
-    },
-    "asset_patterns": [
-      {
-        "pattern": "SaltyNX*.zip",
-        "processing_steps": [
-          {
-            "action": "unzip_to_root"
-          },
-          {
-            "action": "delete_file",
-            "path": "/atmosphere/contents/0000000000534C56/flags/boot2.flag"
-          }
-        ]
-      }
-    ],
-    "category": "Patches",
-    "description": "Sysmodule for injecting custom codes into retail Nintendo Switch games.",
-    "name": "SaltyNX",
-    "repo": "masagrator/SaltyNX",
-    "source_type": "github_release"
-  },
-  "Theme-Patches": {
-    "asset_info": {
-      "version": "N/A"
-    },
-    "asset_patterns": [
-      {
-        "pattern": "not_applicable",
-        "processing_steps": [
-          {
-            "action": "unzip_subfolder_to_path",
-            "subfolder_name": "theme-patches-master/systemPatches",
-            "target_path": "themes/"
-          }
-        ]
-      }
-    ],
-    "category": "Patches",
-    "description": "Home menu patches needed for custom themes",
-    "name": "Theme-Patches",
-    "repo": "https://github.com/exelix11/theme-patches/archive/refs/heads/master.zip",
-    "source_type": "direct_url"
-  },
   "atmosphere": {
     "asset_info": {
       "version": "1.11.2"
@@ -387,78 +52,6 @@
     "description": "Core CFW. Essential.",
     "name": "Atmosphere",
     "repo": "atmosphere-nx/atmosphere",
-    "source_type": "github_release"
-  },
-  "dbi_ru": {
-    "asset_info": {
-      "version": "DBI.900.ru"
-    },
-    "asset_patterns": [
-      {
-        "pattern": "DBI*.zip",
-        "processing_steps": [
-          {
-            "action": "unzip_to_path",
-            "target_path": "/switch/DBI_RU/"
-          }
-        ]
-      }
-    ],
-    "category": "Homebrew Apps",
-    "component_extras": [
-      {
-        "enabled": true,
-        "overwrite": true,
-        "source": "assets/component_extras/dbi_ru/switch/DBI_RU/dbi.config",
-        "target": "switch/DBI_RU/dbi.config",
-        "type": "text"
-      }
-    ],
-    "description": "App / Game installer",
-    "name": "DBI RU",
-    "repo": "sthetix/dbi",
-    "source_type": "github_release"
-  },
-  "edizon_overlay": {
-    "asset_info": {
-      "version": "v1.0.15"
-    },
-    "asset_patterns": [
-      {
-        "pattern": "ovlEdiZon.ovl",
-        "processing_steps": [
-          {
-            "action": "copy_file",
-            "target_path": "/switch/.overlays/"
-          }
-        ]
-      }
-    ],
-    "category": "Tesla Overlays",
-    "description": "Tesla overlay for Edizon.",
-    "name": "Edizon Overlay",
-    "repo": "proferabg/EdiZon-Overlay",
-    "source_type": "github_release"
-  },
-  "emuiibo": {
-    "asset_info": {
-      "version": "1.1.3"
-    },
-    "asset_patterns": [
-      {
-        "pattern": "emuiibo.zip",
-        "processing_steps": [
-          {
-            "action": "unzip_subfolder_to_path",
-            "subfolder_name": "SdOut"
-          }
-        ]
-      }
-    ],
-    "category": "Tesla Overlays",
-    "description": "Virtual amiibo (amiibo emulation) system for Nintendo Switch",
-    "name": "emuiibo",
-    "repo": "XorTroll/emuiibo",
     "source_type": "github_release"
   },
   "hekate": {
@@ -567,6 +160,162 @@
     "repo": "sthetix/hekatos",
     "source_type": "github_release"
   },
+  "Cyberfoil": {
+    "asset_info": {
+      "version": "1.4.5"
+    },
+    "asset_patterns": [
+      {
+        "pattern": "cyberfoil.zip",
+        "processing_steps": [
+          {
+            "action": "unzip_to_root"
+          }
+        ]
+      }
+    ],
+    "category": "Homebrew Apps",
+    "description": "A NSP, NSZ, XCI, XCZ Installer",
+    "name": "Cyberfoil",
+    "repo": "luketanti/CyberFoil",
+    "source_type": "github_release"
+  },
+  "Daybreak": {
+    "asset_info": {
+      "version": "1.0.0"
+    },
+    "asset_patterns": [
+      {
+        "pattern": "daybreak-*.zip",
+        "processing_steps": [
+          {
+            "action": "unzip_to_root"
+          }
+        ]
+      }
+    ],
+    "category": "Homebrew Apps",
+    "description": "A modified and safer Daybreak to update firmware version.",
+    "name": "Daybreak",
+    "repo": "sthetix/daybreak",
+    "source_type": "github_release"
+  },
+  "DBI_EN": {
+    "asset_info": {
+      "version": "895"
+    },
+    "asset_patterns": [
+      {
+        "pattern": "DBI.nro",
+        "processing_steps": [
+          {
+            "action": "copy_file",
+            "target_path": "switch/DBI"
+          }
+        ]
+      },
+      {
+        "pattern": "translation_engb.bin",
+        "processing_steps": [
+          {
+            "action": "copy_file",
+            "target_path": "switch/DBI"
+          },
+          {
+            "action": "find_and_rename",
+            "source_file_pattern": "translation_engb.bin",
+            "target_filename": "translation.bin",
+            "target_path": "switch/DBI"
+          }
+        ]
+      }
+    ],
+    "category": "Homebrew Apps",
+    "component_extras": [
+      {
+        "enabled": true,
+        "overwrite": true,
+        "source": "assets/component_extras/DBI_EN/switch/DBI/dbi.config",
+        "target": "switch/DBI/dbi.config",
+        "type": "text"
+      }
+    ],
+    "description": "DBI English (Unofficial)",
+    "name": "DBI English (Unofficial)",
+    "repo": "rashevskyv/DBIPatcher",
+    "source_type": "github_release"
+  },
+  "dbi_ru": {
+    "asset_info": {
+      "version": "DBI.900.ru"
+    },
+    "asset_patterns": [
+      {
+        "pattern": "DBI*.zip",
+        "processing_steps": [
+          {
+            "action": "unzip_to_path",
+            "target_path": "/switch/DBI_RU/"
+          }
+        ]
+      }
+    ],
+    "category": "Homebrew Apps",
+    "component_extras": [
+      {
+        "enabled": true,
+        "overwrite": true,
+        "source": "assets/component_extras/dbi_ru/switch/DBI_RU/dbi.config",
+        "target": "switch/DBI_RU/dbi.config",
+        "type": "text"
+      }
+    ],
+    "description": "App / Game installer",
+    "name": "DBI RU",
+    "repo": "sthetix/dbi",
+    "source_type": "github_release"
+  },
+  "Goldleaf": {
+    "asset_info": {
+      "version": "1.2.0"
+    },
+    "asset_patterns": [
+      {
+        "pattern": "Goldleaf.nro",
+        "processing_steps": [
+          {
+            "action": "copy_file_to_auto_folder",
+            "target_path": "switch/"
+          }
+        ]
+      }
+    ],
+    "category": "Homebrew Apps",
+    "description": "Multipurpose homebrew tool for Nintendo Switch",
+    "name": "Goldleaf",
+    "repo": "XorTroll/Goldleaf",
+    "source_type": "github_release"
+  },
+  "HATS-Tools": {
+    "asset_info": {
+      "version": "1.6.3"
+    },
+    "asset_patterns": [
+      {
+        "pattern": "hats-tools-*.zip",
+        "processing_steps": [
+          {
+            "action": "unzip_to_root"
+          }
+        ]
+      }
+    ],
+    "category": "Homebrew Apps",
+    "description": "HATS Pack and firmware downloader, installer and uninstaller",
+    "name": "HATS-Tools",
+    "repo": "sthetix/HATS-Tools",
+    "source_type": "github_release"
+  },
   "jksv": {
     "asset_info": {
       "version": "12/02/2025"
@@ -606,6 +355,109 @@
     "description": "Link your Nintendo Account offline.",
     "name": "Linkalho",
     "repo": "impeeza/linkalho",
+    "source_type": "github_release"
+  },
+  "NxThemeInstaller": {
+    "asset_info": {
+      "version": "nxt-2.9"
+    },
+    "asset_patterns": [
+      {
+        "pattern": "NXThemesInstaller.nro",
+        "processing_steps": [
+          {
+            "action": "copy_file_to_auto_folder",
+            "target_path": "switch/"
+          }
+        ]
+      }
+    ],
+    "category": "Homebrew Apps",
+    "description": "Nintendo Switch Theme Installer",
+    "name": "NxThemeInstaller",
+    "repo": "exelix11/SwitchThemeInjector",
+    "source_type": "github_release"
+  },
+  "sphaira": {
+    "asset_info": {
+      "version": "1.0.0"
+    },
+    "asset_patterns": [
+      {
+        "pattern": "sphaira.zip",
+        "processing_steps": [
+          {
+            "action": "unzip_to_root"
+          }
+        ]
+      }
+    ],
+    "category": "Homebrew Apps",
+    "description": "A minimal reimplementation of the barrel.",
+    "name": "Sphaira",
+    "repo": "ITotalJustice/sphaira",
+    "source_type": "github_release"
+  },
+  "90dns_tester": {
+    "asset_info": {
+      "version": "v1.1.0"
+    },
+    "asset_patterns": [
+      {
+        "pattern": "Switch_90DNS_tester.nro",
+        "processing_steps": [
+          {
+            "action": "copy_file_to_auto_folder",
+            "target_path": "switch/"
+          }
+        ]
+      }
+    ],
+    "category": "Homebrew Apps",
+    "description": "Tests if 90DNS is configured correctly.",
+    "name": "Switch 90DNS Tester",
+    "repo": "meganukebmp/Switch_90DNS_tester",
+    "source_type": "github_release"
+  },
+  "tinwoo": {
+    "asset_info": {
+      "version": "1.0.28"
+    },
+    "asset_patterns": [
+      {
+        "pattern": "Tinwoo-Installer.zip",
+        "processing_steps": [
+          {
+            "action": "unzip_to_root"
+          }
+        ]
+      }
+    ],
+    "category": "Homebrew Apps",
+    "default": false,
+    "description": "An open-source NSP installer.",
+    "name": "Tinwoo Installer",
+    "repo": "mrdude2478/Tinwoo-Release",
+    "source_type": "github_release"
+  },
+  "Disable_remap_dialog": {
+    "asset_info": {
+      "version": "v1.0.13"
+    },
+    "asset_patterns": [
+      {
+        "pattern": "disable_remap_dialog.zip",
+        "processing_steps": [
+          {
+            "action": "unzip_to_root"
+          }
+        ]
+      }
+    ],
+    "category": "Patches",
+    "description": "Nintendo Switch exefs patches for qlaunch to remove the annoying dialog that appears when controller button remapping is active",
+    "name": "Disable remap dialog",
+    "repo": "ndeadly/disable_remap_dialog",
     "source_type": "github_release"
   },
   "mission_control": {
@@ -650,24 +502,113 @@
     "repo": "ppkantorski/nx-ovlloader",
     "source_type": "github_release"
   },
-  "prodinforge": {
+  "SaltyNX": {
     "asset_info": {
-      "version": "1.0.0"
+      "version": "1.8.1"
     },
     "asset_patterns": [
       {
-        "pattern": "ProdinForge*.zip",
+        "pattern": "SaltyNX*.zip",
         "processing_steps": [
           {
             "action": "unzip_to_root"
+          },
+          {
+            "action": "delete_file",
+            "path": "/atmosphere/contents/0000000000534C56/flags/boot2.flag"
           }
         ]
       }
     ],
-    "category": "Payloads",
-    "description": "PRODINFO request generation and provisioning workflow for Switch repair/modding workflows.",
-    "name": "ProdinForge",
-    "repo": "sthetix/ProdinForge",
+    "category": "Patches",
+    "description": "Sysmodule for injecting custom codes into retail Nintendo Switch games.",
+    "name": "SaltyNX",
+    "repo": "masagrator/SaltyNX",
+    "source_type": "github_release"
+  },
+  "Theme-Patches": {
+    "asset_info": {
+      "version": "N/A"
+    },
+    "asset_patterns": [
+      {
+        "pattern": "not_applicable",
+        "processing_steps": [
+          {
+            "action": "unzip_subfolder_to_path",
+            "subfolder_name": "theme-patches-master/systemPatches",
+            "target_path": "themes/"
+          }
+        ]
+      }
+    ],
+    "category": "Patches",
+    "description": "Home menu patches needed for custom themes",
+    "name": "Theme-Patches",
+    "repo": "https://github.com/exelix11/theme-patches/archive/refs/heads/master.zip",
+    "source_type": "direct_url"
+  },
+  "edizon_overlay": {
+    "asset_info": {
+      "version": "v1.0.15"
+    },
+    "asset_patterns": [
+      {
+        "pattern": "ovlEdiZon.ovl",
+        "processing_steps": [
+          {
+            "action": "copy_file",
+            "target_path": "/switch/.overlays/"
+          }
+        ]
+      }
+    ],
+    "category": "Tesla Overlays",
+    "description": "Tesla overlay for Edizon.",
+    "name": "Edizon Overlay",
+    "repo": "proferabg/EdiZon-Overlay",
+    "source_type": "github_release"
+  },
+  "emuiibo": {
+    "asset_info": {
+      "version": "1.1.3"
+    },
+    "asset_patterns": [
+      {
+        "pattern": "emuiibo.zip",
+        "processing_steps": [
+          {
+            "action": "unzip_subfolder_to_path",
+            "subfolder_name": "SdOut"
+          }
+        ]
+      }
+    ],
+    "category": "Tesla Overlays",
+    "description": "Virtual amiibo (amiibo emulation) system for Nintendo Switch",
+    "name": "emuiibo",
+    "repo": "XorTroll/emuiibo",
+    "source_type": "github_release"
+  },
+  "FPSLocker": {
+    "asset_info": {
+      "version": "3.3.2"
+    },
+    "asset_patterns": [
+      {
+        "pattern": "FPSLocker.ovl",
+        "processing_steps": [
+          {
+            "action": "copy_file",
+            "target_path": "/switch/.overlays/"
+          }
+        ]
+      }
+    ],
+    "category": "Tesla Overlays",
+    "description": "Set custom FPS in Nintendo Switch games",
+    "name": "FPSLocker",
+    "repo": "masagrator/FPSLocker",
     "source_type": "github_release"
   },
   "quickntp": {
@@ -690,26 +631,6 @@
     "repo": "nedex/QuickNTP",
     "source_type": "github_release"
   },
-  "sphaira": {
-    "asset_info": {
-      "version": "1.0.0"
-    },
-    "asset_patterns": [
-      {
-        "pattern": "sphaira.zip",
-        "processing_steps": [
-          {
-            "action": "unzip_to_root"
-          }
-        ]
-      }
-    ],
-    "category": "Homebrew Apps",
-    "description": "A minimal reimplementation of the barrel.",
-    "name": "Sphaira",
-    "repo": "ITotalJustice/sphaira",
-    "source_type": "github_release"
-  },
   "status_monitor_overlay": {
     "asset_info": {
       "version": "1.4.1"
@@ -729,6 +650,27 @@
     "description": "Displays FPS, temps, and clock speeds.",
     "name": "Status Monitor Overlay",
     "repo": "masagrator/Status-Monitor-Overlay",
+    "source_type": "github_release"
+  },
+  "sys_clk": {
+    "asset_info": {
+      "version": "2.0.1+r25"
+    },
+    "asset_patterns": [
+      {
+        "pattern": "sys-clk-overlay.ovl",
+        "processing_steps": [
+          {
+            "action": "copy_file",
+            "target_path": "/switch/.overlays"
+          }
+        ]
+      }
+    ],
+    "category": "Tesla Overlays",
+    "description": "Sysmodule for overclocking.",
+    "name": "sys-clk",
+    "repo": "ppkantorski/sys-clk",
     "source_type": "github_release"
   },
   "sys-clk-base": {
@@ -753,27 +695,6 @@
     "description": "sys-clk base files",
     "name": "sys-clk base files",
     "repo": "retronx-team/sys-clk",
-    "source_type": "github_release"
-  },
-  "sys_clk": {
-    "asset_info": {
-      "version": "2.0.1+r25"
-    },
-    "asset_patterns": [
-      {
-        "pattern": "sys-clk-overlay.ovl",
-        "processing_steps": [
-          {
-            "action": "copy_file",
-            "target_path": "/switch/.overlays"
-          }
-        ]
-      }
-    ],
-    "category": "Tesla Overlays",
-    "description": "Sysmodule for overclocking.",
-    "name": "sys-clk",
-    "repo": "ppkantorski/sys-clk",
     "source_type": "github_release"
   },
   "sys_patch": {
@@ -818,47 +739,6 @@
     "repo": "ppkantorski/ovl-sysmodules",
     "source_type": "github_release"
   },
-  "tegraexplorer": {
-    "asset_info": {
-      "version": "v4.2.2"
-    },
-    "asset_patterns": [
-      {
-        "pattern": "TegraExplorer*.zip",
-        "processing_steps": [
-          {
-            "action": "unzip_to_root"
-          }
-        ]
-      }
-    ],
-    "category": "Payloads",
-    "description": "A payload-based file explorer.",
-    "name": "TegraExplorer-Ext",
-    "repo": "sthetix/TegraExplorer-Ext",
-    "source_type": "github_release"
-  },
-  "tinwoo": {
-    "asset_info": {
-      "version": "1.0.28"
-    },
-    "asset_patterns": [
-      {
-        "pattern": "Tinwoo-Installer.zip",
-        "processing_steps": [
-          {
-            "action": "unzip_to_root"
-          }
-        ]
-      }
-    ],
-    "category": "Homebrew Apps",
-    "default": false,
-    "description": "An open-source NSP installer.",
-    "name": "Tinwoo Installer",
-    "repo": "mrdude2478/Tinwoo-Release",
-    "source_type": "github_release"
-  },
   "ultrahand_overlay": {
     "asset_info": {
       "version": "v2.4.5"
@@ -887,6 +767,126 @@
     "description": "A new Tesla menu reimplementation.",
     "name": "Ultrahand Overlay",
     "repo": "ppkantorski/Ultrahand-Overlay",
+    "source_type": "github_release"
+  },
+  "DowngradeFixer": {
+    "asset_info": {
+      "version": "1.0.1"
+    },
+    "asset_patterns": [
+      {
+        "pattern": "DowngradeFixer-*.zip",
+        "processing_steps": [
+          {
+            "action": "unzip_to_root"
+          }
+        ]
+      }
+    ],
+    "category": "Payloads",
+    "description": "Payload to fix the brick when downgrading from 21.X.X to 20.X.X",
+    "name": "DowngradeFixer",
+    "repo": "sthetix/DowngradeFixer",
+    "source_type": "github_release"
+  },
+  "FuseCheck": {
+    "asset_info": {
+      "version": "1.0.4"
+    },
+    "asset_patterns": [
+      {
+        "pattern": "FuseCheck*.zip",
+        "processing_steps": [
+          {
+            "action": "unzip_to_root"
+          }
+        ]
+      }
+    ],
+    "category": "Payloads",
+    "description": "",
+    "name": "FuseCheck",
+    "repo": "sthetix/FuseCheck",
+    "source_type": "github_release"
+  },
+  "Lockpick_RCM_Pro": {
+    "asset_info": {
+      "version": "2.0.3"
+    },
+    "asset_patterns": [
+      {
+        "pattern": "Lockpick*.zip",
+        "processing_steps": [
+          {
+            "action": "unzip_to_root"
+          }
+        ]
+      }
+    ],
+    "category": "Payloads",
+    "description": "Prod.keys and Prodinfo dumper",
+    "name": "Lockpick_RCM_Pro",
+    "repo": "sthetix/Lockpick_RCM_Pro",
+    "source_type": "github_release"
+  },
+  "NetMan": {
+    "asset_info": {
+      "version": "2.0.0"
+    },
+    "asset_patterns": [
+      {
+        "pattern": "NetMan*.zip",
+        "processing_steps": [
+          {
+            "action": "unzip_to_root"
+          }
+        ]
+      }
+    ],
+    "category": "Payloads",
+    "description": "Nintendo Switch network configuration tool for managing online/offline modes",
+    "name": "NetMan",
+    "repo": "sthetix/NetMan",
+    "source_type": "github_release"
+  },
+  "prodinforge": {
+    "asset_info": {
+      "version": "1.0.0"
+    },
+    "asset_patterns": [
+      {
+        "pattern": "ProdinForge*.zip",
+        "processing_steps": [
+          {
+            "action": "unzip_to_root"
+          }
+        ]
+      }
+    ],
+    "category": "Payloads",
+    "description": "PRODINFO request generation and provisioning workflow for Switch repair/modding workflows.",
+    "name": "ProdinForge",
+    "repo": "sthetix/ProdinForge",
+    "source_type": "github_release"
+  },
+  "tegraexplorer": {
+    "asset_info": {
+      "version": "v4.2.2"
+    },
+    "asset_patterns": [
+      {
+        "pattern": "TegraExplorer*.zip",
+        "processing_steps": [
+          {
+            "action": "unzip_to_root"
+          }
+        ]
+      }
+    ],
+    "category": "Payloads",
+    "description": "A payload-based file explorer.",
+    "name": "TegraExplorer-Ext",
+    "repo": "sthetix/TegraExplorer-Ext",
     "source_type": "github_release"
   }
 }
