@@ -129,13 +129,23 @@ class CardTest(unittest.TestCase):
         self.put("atmosphere/old.ini")
         self.put("switch/old.nro", b"original")
         pack = self.pack({"atmosphere/new.ini": b"new", "switch/old.nro": b"replacement"})
+        # macOS tempfile may use /var while mount_root resolves to /private/var.
+        # Deliberately include a parent alias on every platform so the injection
+        # compares canonical destinations rather than path spellings.
+        alias = self.base / "fixture-alias"
+        alias.symlink_to(self.base.resolve(), target_is_directory=True)
+        store = CardBackup(alias / "sd", self.base / "backups", require_mount=False)
+        target = (alias / "sd" / "switch/old.nro").resolve()
         real = safety.shutil.copy2
+        injected = []
         def fail_copy(src, dst, *a, **kw):
-            if Path(dst) == self.card/"switch/old.nro" and "hats-install-" in str(src):
+            if Path(dst).resolve() == target and any(p.name.startswith("hats-install-") for p in Path(src).parents):
+                injected.append(Path(dst).resolve())
                 raise OSError("simulated media error")
             return real(src, dst, *a, **kw)
-        with mock.patch("src.safety.shutil.copy2", side_effect=fail_copy), self.assertRaises(SafetyError):
-            self.store.install(pack)
+        with mock.patch("src.safety.shutil.copy2", side_effect=fail_copy), self.assertRaisesRegex(SafetyError, "prior files restored"):
+            store.install(pack)
+        self.assertEqual(injected, [target])
         self.assertEqual((self.card/"atmosphere/old.ini").read_bytes(), b"old")
         self.assertEqual((self.card/"switch/old.nro").read_bytes(), b"original")
         self.assertFalse((self.card/"atmosphere/new.ini").exists())
