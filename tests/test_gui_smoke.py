@@ -124,8 +124,47 @@ class GuiSmoke(unittest.TestCase):
                     self.assertEqual([app.notebook.tab(t,"text") for t in app.notebook.tabs()],labels_by_language[lang])
                     self.assertEqual(len(app.components_data),35)
                     self.assertTrue(all(x in app.presets_data for x in ("Minimal","Standard","Custom")))
-                    for button in (app.builder_build_pack_button, app.editor_save_changes_button,app.preview_install_btn,app.firmware_download_btn):
+                    for button in (app.builder_build_pack_button, app.editor_save_changes_button,app.preview_install_btn,app.firmware_download_btn, app.builder_load_lock_button, app.builder_clear_lock_button):
                         self.assertTrue(button.cget("command"))
+                    self.assertEqual(app.builder_load_lock_button.cget("text"), tr("Load Package Lock"))
+                    self.assertEqual(app.builder_clear_lock_button.cget("text"), tr("Clear Package Lock"))
+                    owner, dep = list(app.components_data)[:2]
+                    app.editor.load_component_to_form(owner)
+                    app.editor_requires.insert(0, dep)
+                    app.editor_compatible_versions.insert("1.0", '{"' + dep + '": ["v1"]}')
+                    edited = app.editor._read_dependency_rules({})
+                    self.assertEqual(edited, {"requires": [dep], "compatible_versions": {dep: ["v1"]}})
+                    app.editor.clear_form()
+                    old_selection = app.builder_list.selection()
+                    manual = {owner: "vManual"}
+                    app.manual_versions = manual.copy()
+                    locked = {"order": [dep, owner], "components": {dep: {"version": "vLocked"}, owner: {"version": "vOld"}}}
+                    with mock.patch("src.builder.filedialog.askopenfilename", return_value="fixture.json"), \
+                         mock.patch("src.builder.read_lock", return_value=locked), \
+                         mock.patch("src.builder.recipe_snapshot"), mock.patch("src.builder.assert_recipe"), \
+                         mock.patch.object(app, "show_custom_confirm", return_value=False):
+                        app.builder.load_package_lock()
+                        self.assertIsNone(app.builder.package_lock)
+                        self.assertEqual(app.builder_list.selection(), old_selection)
+                    with mock.patch("src.builder.filedialog.askopenfilename", return_value="fixture.json"), \
+                         mock.patch("src.builder.read_lock", return_value=locked), \
+                         mock.patch("src.builder.recipe_snapshot"), mock.patch("src.builder.assert_recipe"), \
+                         mock.patch.object(app, "show_custom_confirm", return_value=True):
+                        app.builder.load_package_lock()
+                        self.assertEqual(set(app.builder_list.selection()), {owner, dep})
+                        self.assertEqual(app.builder_list.item(owner, "values")[2], "vOld")
+                        self.assertEqual(app.manual_versions, manual)
+                    with mock.patch("src.builder.filedialog.asksaveasfilename", return_value="fixture.zip"), \
+                         mock.patch("src.builder.recipe_snapshot"), mock.patch("src.builder.assert_recipe"), \
+                         mock.patch.object(app.builder, "show_build_progress") as build:
+                        app.builder.build_pack()
+                        self.assertEqual(tuple(build.call_args.args[0]), tuple(locked["order"]))
+                    app.builder.clear_package_lock()
+                    self.assertIsNone(app.builder.package_lock)
+                    self.assertEqual(app.builder_list.item(owner, "values")[2], "vManual")
+                    self.assertEqual(app.editor_requires.get(), "")
+                    self.assertEqual(app.editor_conflicts.get(), "")
+                    self.assertFalse(app.editor_compatible_versions.get("1.0", "end").strip())
                     before = set(root.winfo_children())
                     app.editor._show_step_dialog()
                     root.update_idletasks()

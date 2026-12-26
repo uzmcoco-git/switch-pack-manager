@@ -27,8 +27,9 @@ from src.network import open_https, checked_url
 from src.downloads import download_file, DownloadError, DownloadCancelled
 from src.i18n import tr
 from src.catalog import ordered_catalog, category_key
-import copy
 from src.operations import OperationHistory
+from src.dependencies import check_selection, check_resolved_versions
+from src.package_lock import LOCK, read_lock, recipe_snapshot, assert_recipe, make_lock, verify_asset
 
 
 class PackBuilder:
@@ -42,6 +43,7 @@ class PackBuilder:
         self.fetch_button = None # To hold a reference to the button
         self.active_builder_preset = None
         self._build_busy = False
+        self.package_lock = None
 
         # Connect event handlers to UI widgets
         self.connect_events()
@@ -103,6 +105,8 @@ class PackBuilder:
             ("builder_view_details_button", self.show_component_details),
             ("builder_build_pack_button", self.build_pack),
             ("builder_load_preset_button", self.load_builder_preset),
+            ("builder_load_lock_button", self.load_package_lock),
+            ("builder_clear_lock_button", self.clear_package_lock),
         ):
             getattr(self.gui, attr).config(command=handler)
         self.fetch_button = self.gui.builder_fetch_versions_button
@@ -382,6 +386,9 @@ class PackBuilder:
 
             # Get manual version if set
             manual_version = self.gui.manual_versions.get(comp_id, "Latest")
+            lock_entry = (getattr(self, "package_lock", None) or {}).get("components", {}).get(comp_id)
+            if lock_entry is not None:
+                manual_version = lock_entry["version"] or "N/A"
 
             self.gui.builder_list.insert('', END, iid=comp_id,
                                          values=(display_name, category, manual_version))
@@ -442,6 +449,10 @@ class PackBuilder:
             # Direct URLs do not attest to a release tag, even if the path looks versioned.
             if comp.get("source_type") == "direct_url":
                 version = fetched_version = "N/A"
+
+            lock_entry = (getattr(self, "package_lock", None) or {}).get("components", {}).get(comp_id)
+            if lock_entry is not None:
+                version = lock_entry["version"] or "N/A"
 
             # Determine component name and check if it's new/updated
             display_name = comp.get('name', comp_id)
@@ -577,6 +588,45 @@ class PackBuilder:
         # Center the window using the main GUI's helper
         self.gui.center_window(details_window) 
 
+    def load_package_lock(self):
+        if self._build_busy:
+            return
+        path = filedialog.askopenfilename(title=tr("Load Package Lock"),
+                                          filetypes=[("JSON / ZIP", "*.json *.zip"), ("JSON", "*.json"), ("ZIP", "*.zip")])
+        if not path:
+            return
+        try:
+            lock = read_lock(path)
+            recipes = recipe_snapshot(self.gui.components_data, lock["order"])
+            assert_recipe(lock, self.gui.components_data, lock["order"], recipes)
+        except (OSError, ValueError) as exc:
+            self.gui.show_custom_info("Package Lock Error", str(exc))
+            return
+        try:
+            check_selection(self.gui.components_data, lock["order"])
+        except SafetyError as exc:
+            self.gui.show_custom_info("Validation Error", str(exc), height=260)
+            return
+        if not self.gui.show_custom_confirm(
+                "Load Package Lock", tr("Replace the current selection with the {count} locked components? Their exact versions and build order will be used. Manual versions are kept for when the lock is cleared.").format(count=len(lock["order"])),
+                yes_text=tr("Load Package Lock"), width=520, height=270):
+            return
+        self.package_lock = lock
+        self.active_builder_preset = None
+        self.gui.builder_search.delete(0, END)
+        self.gui.builder_category_filter.set("All Categories")
+        self.filter_builder_components()
+        self.gui.builder_list.selection_set(tuple(lock["order"]))
+        self.gui.builder_lock_status.config(text=tr("Package lock loaded"))
+        self.update_builder_preview()
+
+    def clear_package_lock(self):
+        if self._build_busy:
+            return
+        self.package_lock = None
+        self.gui.builder_lock_status.config(text=tr("No package lock loaded"))
+        self.filter_builder_components()
+
     def build_pack(self):
         """Build the HATS pack"""
         if self._build_busy:
@@ -586,6 +636,22 @@ class PackBuilder:
         if not selected:
             self.gui.show_custom_info("No Selection", "Please select at least one component to build.")
             return
+
+        try:
+            check_selection(self.gui.components_data, selected)
+        except SafetyError as exc:
+            self.gui.show_custom_info("Validation Error", str(exc), height=260)
+            return
+        if self.package_lock is not None:
+            try:
+                if set(selected) != set(self.package_lock["order"]):
+                    raise SafetyError(tr("Selection differs from the package lock. Reload or clear the lock."))
+                selected = tuple(self.package_lock["order"])
+                recipes = recipe_snapshot(self.gui.components_data, selected)
+                assert_recipe(self.package_lock, self.gui.components_data, selected, recipes)
+            except (OSError, ValueError) as exc:
+                self.gui.show_custom_info("Package Lock Error", str(exc))
+                return
 
         # Ask where to save - use temporary name, we'll rename after computing hash
         now = datetime.datetime.now(datetime.timezone.utc)
@@ -837,6 +903,7 @@ class PackBuilder:
 
         component_snapshot = copy.deepcopy(self.gui.components_data)
         manual_snapshot = copy.deepcopy(self.gui.manual_versions)
+        lock_snapshot = copy.deepcopy(getattr(self, "package_lock", None))
 
         def finish_ui():
             self._build_busy = False
@@ -857,7 +924,8 @@ class PackBuilder:
                 self._worker_build_pack(selected, output_file, progress_window, log_text, progress, close_btn,
                                         build_comment, preset_name, cancel_event=cancel_event,
                                         committed=committed, commit_lock=commit_lock,
-                                        component_snapshot=component_snapshot, manual_snapshot=manual_snapshot)
+                                        component_snapshot=component_snapshot, manual_snapshot=manual_snapshot,
+                                        lock_snapshot=lock_snapshot)
                 record("success", len(selected)) if committed.is_set() else record("failed")
             except DownloadCancelled:
                 record("cancelled")
@@ -883,13 +951,17 @@ class PackBuilder:
     def _worker_build_pack(self, selected_ids, output_file, window, log_widget, progress_bar, close_button,
                            build_comment="", preset_name=None, *, cancel_event=None,
                            committed=None, commit_lock=None, component_snapshot=None,
-                           manual_snapshot=None):
+                           manual_snapshot=None, lock_snapshot=None):
         component_snapshot = copy.deepcopy(self.gui.components_data) if component_snapshot is None else component_snapshot
         manual_snapshot = copy.deepcopy(self.gui.manual_versions) if manual_snapshot is None else manual_snapshot
         """Worker thread to build the HATS pack."""
         def check_cancel():
             self._check_build_cancel(cancel_event)
         check_cancel()
+        check_selection(component_snapshot, selected_ids)
+        recipes = recipe_snapshot(component_snapshot, selected_ids, check_cancel=check_cancel)
+        if lock_snapshot is not None:
+            assert_recipe(lock_snapshot, component_snapshot, selected_ids, recipes)
         def log(message):
             def render():
                 if not log_widget.winfo_exists():
@@ -943,6 +1015,11 @@ class PackBuilder:
                     version_to_build = None
                     log(f"\n▶ Processing: {comp_data['name']} (Latest)")
 
+                locked = lock_snapshot["components"][comp_id] if lock_snapshot is not None else None
+                if locked is not None:
+                    version_to_build = locked["version"]
+                    log(f"Locked release: {version_to_build or 'direct URL'}")
+
                 # Get asset configurations (handles both single and multiple assets)
                 asset_configs = self._get_asset_configs(comp_data)
 
@@ -973,8 +1050,13 @@ class PackBuilder:
                         asset_path = self._download_asset(
                             comp_data, Path(temp_dir), log, pattern=asset_pattern,
                             version=version_to_build, cancel=cancel_event, progress=asset_progress,
-                            resolution=resolution, provenance=assets)
+                            resolution=resolution, provenance=assets,
+                            locked_asset=locked["assets"][idx - 1] if locked else None)
                         check_cancel()
+                        if locked and asset_path:
+                            if len(assets) != idx:
+                                raise SafetyError("Missing locked asset provenance.")
+                            verify_asset(locked["assets"][idx - 1], assets[-1])
                         if not asset_path:
                             log(f"  ❌ FAILED to download '{asset_pattern}'. Skipping this asset.")
                             component_failed = True
@@ -1050,6 +1132,9 @@ class PackBuilder:
                 ])
                 return
 
+            check_resolved_versions(component_snapshot, selected_ids,
+                                    {cid: item["version"] for cid, item in manifest["components"].items()})
+
             # --- Compute content hash AFTER all downloads are complete ---
             log("\n▶ Computing content hash from downloaded versions...")
             full_hash, payload = self.compute_content_hash(manifest["components"], staging_dir, check_cancel)
@@ -1058,6 +1143,11 @@ class PackBuilder:
             manifest["payload"] = payload
             check_cancel()
             manifest['content_hash'] = content_hash
+            if recipe_snapshot(component_snapshot, selected_ids, check_cancel=check_cancel) != recipes:
+                raise SafetyError("Build recipe or extras changed during build.")
+            generated_lock = make_lock(manifest, selected_ids, recipes, component_snapshot)
+            if lock_snapshot is not None and generated_lock != lock_snapshot:
+                raise SafetyError("Locked build payload hash or provenance differs.")
             log(f"  ✅ Content hash: {content_hash}")
 
             # --- Determine final filename with correct hash ---
@@ -1090,6 +1180,8 @@ class PackBuilder:
             for entry in manifest["components"].values():
                 entry["files"] = [n for n in entry["files"] if confined(staging_dir, n).is_file()]
             write_json(manifest_path, manifest)
+            write_json(staging_dir / LOCK, generated_lock)
+            read_lock(staging_dir / LOCK)
             check_cancel()
             log("  ✅ Manifest created.")
             current_step += 1
@@ -1214,7 +1306,7 @@ class PackBuilder:
                         zip_entries(zipf)
                         if json.loads(zipf.read("manifest.json")) != manifest:
                             raise SafetyError("Created ZIP manifest mismatch.")
-                        if set(zipf.namelist()) != {entry["path"] for entry in payload} | {"manifest.json", "component_version.txt"}:
+                        if set(zipf.namelist()) != {entry["path"] for entry in payload} | {"manifest.json", "component_version.txt", LOCK}:
                             raise SafetyError("Created ZIP payload paths mismatch.")
                         for entry in payload:
                             check_cancel()
@@ -1225,6 +1317,8 @@ class PackBuilder:
                                     digest.update(block)
                             if digest.hexdigest() != entry["sha256"] or zipf.getinfo(entry["path"]).file_size != entry["size"]:
                                 raise SafetyError("Created ZIP payload integrity mismatch.")
+                        if json.loads(zipf.read(LOCK)) != generated_lock:
+                            raise SafetyError("Created ZIP lock mismatch.")
                         if zipf.testzip() is not None:
                             raise SafetyError("Created ZIP failed CRC verification.")
                     # Define the precise completion boundary so a late click
@@ -1342,7 +1436,7 @@ class PackBuilder:
         except ValueError:
             return ""
 
-    def _download_asset(self, comp_data, temp_dir, log, pattern=None, version=None, *, cancel=None, progress=None, resolution=None, provenance=None):
+    def _download_asset(self, comp_data, temp_dir, log, pattern=None, version=None, *, cancel=None, progress=None, resolution=None, provenance=None, locked_asset=None):
         """
         Downloads the asset for a component with progress tracking and timeout.
 
@@ -1386,24 +1480,33 @@ class PackBuilder:
                 target_release = resolution["release"]
                 # Download asset from target release
                 for asset in target_release.get('assets', []):
-                    if fnmatch.fnmatch(asset['name'].lower(), pattern.lower()):
+                    if fnmatch.fnmatch(asset['name'].lower(), pattern.lower()) and (locked_asset is None or asset['name'] == locked_asset['filename']):
                         url = asset.get('url') or asset.get('browser_download_url')
                         name = relative_name(asset["name"])
                         if "/" in name:
                             raise SafetyError("Asset name must be a filename.")
                         filename = confined(temp_dir, name)
                         asset_size = asset.get('size')
+                        expected_digest = asset.get("digest")
+                        digest_from_lock = locked_asset is not None and not expected_digest
+                        if locked_asset is not None:
+                            if asset_size != locked_asset["size"]:
+                                raise DownloadError("Locked asset size differs from release metadata.")
+                            if expected_digest and expected_digest != "sha256:" + locked_asset["sha256"]:
+                                raise DownloadError("Locked asset digest differs from release metadata.")
+                            expected_digest = "sha256:" + locked_asset["sha256"]
                         log(f"  Downloading release asset: {name}")
                         if type(asset_size) is int and asset_size >= 0:
                             log(f"  Size: {asset_size / (1024 * 1024):.2f} MB")
                         result = self._download_file_with_progress(
                             url, filename, log, expected_size=asset_size,
-                            expected_digest=asset.get("digest"),
+                            expected_digest=expected_digest,
                             version=target_release.get("tag_name"),
-                            cancel=cancel, progress=progress)
-                        log(f"  ✅ Downloaded to: {filename.name} ({result.verification})")
+                            cancel=cancel, progress=progress,
+                            **({"digest_from_lock": True} if digest_from_lock else {}))
+                        log(f"  ✅ Downloaded to: {filename.name} ({'locked-sha256' if digest_from_lock else result.verification})")
                         if provenance is not None:
-                            provenance.append(self._asset_provenance(name, result))
+                            provenance.append(self._asset_provenance(name, result, digest_from_lock))
                         return filename
                 log(f"  ❌ Asset matching '{pattern}' not found in release {target_release.get('tag_name')}.")
             except DownloadCancelled:
@@ -1427,28 +1530,31 @@ class PackBuilder:
                 filepath = confined(temp_dir, relative_name(filename))
             except (ValueError, TypeError):
                 raise DownloadError("Invalid direct download URL or filename.") from None
+            if locked_asset and filename != locked_asset["filename"]:
+                raise DownloadError("Locked direct asset filename differs.")
             log(f"  Downloading direct file: {filename}")
             result = self._download_file_with_progress(
-                url, filepath, log, version=None, cancel=cancel, progress=progress)
+                url, filepath, log, version=None, cancel=cancel, progress=progress,
+                **({"expected_size": locked_asset["size"], "expected_digest": "sha256:" + locked_asset["sha256"], "digest_from_lock": True} if locked_asset else {}))
             self._check_build_cancel(cancel)
-            log(f"  ✅ Downloaded to: {filename} ({result.verification})")
+            log(f"  ✅ Downloaded to: {filename} ({'locked-sha256' if locked_asset else result.verification})")
             if resolution is not None:
                 resolution["tag"] = None
             if provenance is not None:
-                provenance.append(self._asset_provenance(filename, result))
+                provenance.append(self._asset_provenance(filename, result, bool(locked_asset)))
             return filepath
         else:
             log(f"  ❌ Unsupported source_type: '{source_type}'")
             return None
 
     @staticmethod
-    def _asset_provenance(filename, result):
+    def _asset_provenance(filename, result, digest_from_lock=False):
         return dict(filename=filename, size=result.size, sha256=result.sha256,
-                    verification=result.verification, from_cache=result.from_cache)
+                    verification="locked-sha256" if digest_from_lock else result.verification, from_cache=result.from_cache)
 
     def _download_file_with_progress(self, url, filepath, log, timeout=120, retries=2, *,
                                      expected_size=None, expected_digest=None, version=None,
-                                     cancel=None, progress=None):
+                                     cancel=None, progress=None, digest_from_lock=False):
         """Stream and verify using the shared download/cache implementation."""
         try:
             parts = checked_url(url)
@@ -1482,7 +1588,9 @@ class PackBuilder:
             cancel=cancel, timeout=timeout, retries=retries)
         if result.from_cache:
             log("  ✅ Reused integrity-checked cache entry.")
-        if result.verification != "upstream-sha256":
+        if digest_from_lock:
+            log("Matched local lock SHA-256; this is not publisher authentication.")
+        elif result.verification != "upstream-sha256":
             log("  ℹ️ Upstream SHA-256 unavailable; local fingerprint is not publisher authentication.")
         return result
 

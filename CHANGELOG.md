@@ -1,6 +1,18 @@
 # Changelog / Değişiklik Günlüğü
 
-## 0.2.1 — Candidate / Aday
+## 0.2.2 — Candidate / Aday
+
+### English
+- Package locks record ordered component recipes, exact resolved release tags, asset fingerprints and final payload hash. Rebuilds verify those values before creating the ZIP; they do not guarantee byte-identical archive metadata or continued asset availability.
+- Optional component dependency, conflict and exact compatible-version rules are checked before download and against actual resolved versions before publication. No selection is silently changed.
+- Exercise rollback fault injection through a canonical path alias to cover macOS filesystem behavior.
+
+### Türkçe
+- Paket kilitleri sıralı bileşen tariflerini, kesin sürüm etiketlerini, dosya parmak izlerini ve son içerik özetini kaydeder. Yeniden oluşturma ZIP'i oluşturmadan önce bunları doğrular; arşiv üst verilerinin birebir eşitliğini veya dosyaların sürekli erişilebilirliğini garanti etmez.
+- İsteğe bağlı bileşen bağımlılığı, çakışma ve kesin uyumlu sürüm kuralları indirme öncesi ve paket yayımlanmadan önce gerçek çözümlenmiş sürümlerle denetlenir. Hiçbir seçim sessizce değiştirilmez.
+- macOS dosya sistemi davranışını kapsamak için geri alma hata tetikleme testi standart yol takma adıyla denenir.
+
+## 0.2.1 — Pre-release / Ön sürüm
 
 ### English
 - Read-only release/asset scanning and explicit asset selection; stale scan results discarded.

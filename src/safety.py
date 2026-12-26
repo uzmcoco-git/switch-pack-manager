@@ -19,7 +19,7 @@ MAX_ARCHIVE_BYTES = 16 * 1024**3
 MAX_MEMBERS = 100_000
 PROTECTED = {"nintendo", "emummc", ".hatskitpro-card-id"}
 CARD_MARKER = ".hatskitpro-card-id"
-RESERVED_PACK_METADATA = {"manifest.json", "trash.json", "hats_version.txt", "component_version.txt"}
+RESERVED_PACK_METADATA = {"manifest.json", "trash.json", "hats_version.txt", "component_version.txt", "package-lock.json"}
 
 
 class SafetyError(ValueError):
@@ -480,6 +480,12 @@ class CardBackup:
         with tempfile.TemporaryDirectory(prefix="hats-install-") as tmp:
             staging = Path(tmp)
             names = extract_zip(archive_path, staging)
+            from src.package_lock import LOCK, read_lock
+            if LOCK in names:
+                read_lock(confined(staging, LOCK))
+                names.remove(LOCK)
+            if any(n.split("/")[0].casefold() == LOCK for n in names):
+                raise SafetyError("Package lock must be a single root JSON file.")
             if not names or not any(n.split("/")[0].lower() in ("atmosphere", "bootloader", "switch") for n in names):
                 raise SafetyError("ZIP does not look like a HATS/homebrew pack.")
             # Validate all destinations and protect games/emulated NAND.
@@ -523,7 +529,7 @@ class CardBackup:
 
 
 def install_cleanup(root):
-    return ["atmosphere", "sept", "manifest.json", "trash.json", "HATS_VERSION.txt", "component_version.txt"] + [
+    return ["atmosphere", "sept", "manifest.json", "trash.json", "HATS_VERSION.txt", "component_version.txt", "package-lock.json"] + [
         p.name for p in Path(root).glob("HATS-*.txt") if p.is_file() or p.is_symlink()]
 
 

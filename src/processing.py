@@ -25,7 +25,7 @@ _OPTIONAL = {
     "find_and_rename": ("target_path",), "find_and_copy": ("target_path",),
     "unzip_subfolder_to_path": ("target_path",),
 }
-_RESERVED = set(PROTECTED) | {"manifest.json", "trash.json", "hats_version.txt", "component_version.txt"}
+_RESERVED = set(PROTECTED) | {"manifest.json", "trash.json", "hats_version.txt", "component_version.txt", "package-lock.json"}
 
 
 def _relative(value, *, root=False, pattern=False):

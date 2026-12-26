@@ -27,7 +27,7 @@ from src.editor import ComponentEditor
 from src.manager import PackManager
 from src.extra import PostProcessor
 
-VERSION = "0.2.1"
+VERSION = "0.2.2"
 APP_NAME = "Switch Pack Manager"
 UPSTREAM_VERSION = "2.0.2"
 CONFIG_FILE = 'config.json'
@@ -462,6 +462,15 @@ class SwitchPackManagerGUI:
         self.builder_load_preset_button = ttk.Button(preset_frame, text=tr("Load Preset"), bootstyle="info-outline")
         self.builder_load_preset_button.pack(side=LEFT, padx=5)
 
+        lock_frame = ttk.Frame(self.builder_tab, padding="5")
+        lock_frame.pack(fill=X, padx=10)
+        self.builder_load_lock_button = ttk.Button(lock_frame, text=tr("Load Package Lock"), bootstyle="info-outline")
+        self.builder_load_lock_button.pack(side=LEFT, padx=5)
+        self.builder_clear_lock_button = ttk.Button(lock_frame, text=tr("Clear Package Lock"), bootstyle="secondary-outline")
+        self.builder_clear_lock_button.pack(side=LEFT, padx=5)
+        self.builder_lock_status = ttk.Label(lock_frame, text=tr("No package lock loaded"))
+        self.builder_lock_status.pack(side=LEFT, padx=10)
+
         # Action buttons at bottom
         action_frame = ttk.Frame(self.builder_tab, padding="10")
         action_frame.pack(fill=X, padx=10, pady=5)
@@ -707,6 +716,19 @@ class SwitchPackManagerGUI:
         self.editor_extras_info.pack(side=LEFT, padx=(10, 0))
         self.editor_edit_extras_button = ttk.Button(extras_frame, text=tr("Edit Extras"), bootstyle="warning-outline", command=lambda: None)
         self.editor_edit_extras_button.pack(side=RIGHT)
+
+        ttk.Separator(form, orient=HORIZONTAL).grid(row=15, column=0, columnspan=2, sticky=EW, pady=10)
+        ttk.Label(form, text=tr("Component Dependencies"), font=('TkDefaultFont', 10, 'bold')).grid(row=16, column=0, columnspan=2, sticky=W)
+        ttk.Label(form, text=tr("Requires (IDs):")).grid(row=17, column=0, sticky=W, pady=5)
+        self.editor_requires = ttk.Entry(form)
+        self.editor_requires.grid(row=17, column=1, sticky=EW, pady=5, padx=(0, 10))
+        ttk.Label(form, text=tr("Conflicts (IDs):")).grid(row=18, column=0, sticky=W, pady=5)
+        self.editor_conflicts = ttk.Entry(form)
+        self.editor_conflicts.grid(row=18, column=1, sticky=EW, pady=5, padx=(0, 10))
+        ttk.Label(form, text=tr("Compatible versions (JSON):")).grid(row=19, column=0, sticky=NW, pady=5)
+        self.editor_compatible_versions = ttk.Text(form, height=3, width=40, wrap="word")
+        self.editor_compatible_versions.grid(row=19, column=1, sticky=EW, pady=5, padx=(0, 10))
+        ttk.Label(form, text=tr("Use comma-separated exact component IDs. Version rules use JSON, e.g. {\"dependency\": [\"v1.0\"]}; list that ID in Requires. Leave blank for no rule."), wraplength=480).grid(row=20, column=0, columnspan=2, sticky=W)
 
         form.columnconfigure(1, weight=1)
 

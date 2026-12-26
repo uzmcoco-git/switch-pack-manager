@@ -82,6 +82,20 @@ def preview_install(root, archive_path, *, backup_storage=None, require_mount=Tr
     with zipfile.ZipFile(archive_path) as archive:
         infos = zip_entries(archive)
         files = {relative_name(i.filename): i for i in infos if not i.is_dir()}
+        from src.package_lock import LOCK, MAX_LOCK_BYTES, parse_lock
+        for item in infos:
+            name = relative_name(item.filename)
+            if name.split("/")[0].casefold() == LOCK:
+                if name != LOCK or item.is_dir():
+                    plan["conflicts"].append("Package lock must be a single root JSON file.")
+                elif item.file_size > MAX_LOCK_BYTES:
+                    plan["conflicts"].append("Package lock exceeds size limit.")
+                else:
+                    try:
+                        parse_lock(archive.read(item))
+                    except (ValueError, UnicodeError) as exc:
+                        plan["conflicts"].append(f"Invalid package lock: {exc}")
+        files.pop(LOCK, None)
         incoming = set(files)
         if not files or not any(n.split("/")[0].lower() in ("atmosphere", "bootloader", "switch") for n in files):
             plan["conflicts"].append("ZIP does not look like a homebrew pack.")
@@ -92,6 +106,8 @@ def preview_install(root, archive_path, *, backup_storage=None, require_mount=Tr
                     plan["conflicts"].append(f"FAT32 file size limit exceeded: {name}")
         for info in infos:
             name = relative_name(info.filename)
+            if name.split("/")[0].casefold() == LOCK:
+                continue  # ZIP-only recipe, not installed on the card.
             if name.split("/")[0].casefold() in PROTECTED:
                 plan["protected"].append(name)
                 continue

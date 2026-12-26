@@ -14,6 +14,7 @@ import copy
 from tkinter import messagebox
 from src.repo_scan import parse_repo, scan_repo, ScanError
 from src.catalog import ordered_catalog, validate_component, validate_ids
+from src.dependencies import FIELDS as DEPENDENCY_FIELDS, validate_dependency_references, parse_version_rules
 from src.processing import ACTIONS, validate_step
 import threading
 import datetime
@@ -54,7 +55,8 @@ class ComponentEditor:
         self.gui.editor_search.bind('<KeyRelease>', self.filter_editor_list)
 
         for widget in (self.gui.editor_repo, self.gui.editor_id, self.gui.editor_name,
-                       self.gui.editor_description):
+                       self.gui.editor_description, self.gui.editor_requires, self.gui.editor_conflicts,
+                       self.gui.editor_compatible_versions):
             widget.bind("<KeyRelease>", self._invalidate_repo_scan, add="+")
         for widget in (self.gui.editor_source_type, self.gui.editor_category):
             widget.bind("<<ComboboxSelected>>", self._invalidate_repo_scan, add="+")
@@ -94,7 +96,25 @@ class ComponentEditor:
         steps = [copy.deepcopy(self._step_values.get(i, gui.editor_steps_list.item(i, "values")[0]))
                  for i in gui.editor_steps_list.get_children()] if fields[3] == "direct_url" else []
         return (fields, gui.editor_description.get("1.0", END), assets, steps,
-                getattr(self, "_scan_metadata", None))
+                getattr(self, "_scan_metadata", None), self._dependency_snapshot())
+
+    def _dependency_snapshot(self):
+        return (self.gui.editor_requires.get(), self.gui.editor_conflicts.get(),
+                self.gui.editor_compatible_versions.get("1.0", END).strip())
+
+    def _read_dependency_rules(self, component):
+        requires, conflicts, versions = self._dependency_snapshot()
+        values = (
+            [item.strip() for item in requires.split(",")] if requires.strip() else [],
+            [item.strip() for item in conflicts.split(",")] if conflicts.strip() else [],
+            parse_version_rules(versions),
+        )
+        for key, value in zip(DEPENDENCY_FIELDS, values):
+            if value:
+                component[key] = value
+            else:
+                component.pop(key, None)
+        return component
 
     def confirm_leave(self):
         if self._form_snapshot() == self._baseline:
@@ -124,7 +144,7 @@ class ComponentEditor:
         return (self.current_selection, self.gui.editor_source_type.get(),
                 self.gui.editor_repo.get(), self.gui.editor_id.get(),
                 self.gui.editor_name.get(), self.gui.editor_category.get(),
-                self.gui.editor_description.get("1.0", END),
+                self.gui.editor_description.get("1.0", END), self._dependency_snapshot(),
                 tuple(self.gui.editor_assets_list.get_children()),
                 json.dumps(self.temp_asset_configs, sort_keys=True),
                 tuple(str(self.gui.editor_steps_list.item(i, "values"))
@@ -871,6 +891,11 @@ class ComponentEditor:
         """Load a component's data into the editor form."""
         self.clear_form()
         comp_data = self.gui.components_data.get(comp_id, {})
+        self.gui.editor_requires.insert(0, ", ".join(comp_data.get("requires", [])))
+        self.gui.editor_conflicts.insert(0, ", ".join(comp_data.get("conflicts", [])))
+        if comp_data.get("compatible_versions"):
+            self.gui.editor_compatible_versions.insert("1.0", json.dumps(comp_data["compatible_versions"], ensure_ascii=False))
+
 
         # Populate form fields
         self.gui.editor_id.config(state=NORMAL)
@@ -977,6 +1002,9 @@ class ComponentEditor:
         self.gui.editor_name.delete(0, END)
         self.gui.editor_category.set('')
         self.gui.editor_description.delete('1.0', END)
+        self.gui.editor_requires.delete(0, END)
+        self.gui.editor_conflicts.delete(0, END)
+        self.gui.editor_compatible_versions.delete('1.0', END)
         self.gui.editor_source_type.set('')
         self.gui.editor_repo.delete(0, END)
         self.gui.editor_pattern.delete(0, END)
@@ -1200,7 +1228,15 @@ class ComponentEditor:
             new_data["asset_patterns"] = [old_asset]
 
         try:
+            if is_new_component or self._baseline[-1] != self._dependency_snapshot():
+                self._read_dependency_rules(new_data)
             validate_component(comp_id, new_data)
+            reference_catalog = dict(self.gui.components_data)
+            reference_catalog[comp_id] = new_data
+            validate_dependency_references(comp_id, new_data, reference_catalog)
+        except json.JSONDecodeError:
+            self.gui.show_custom_info("Validation Error", tr("Compatible versions must be a JSON object."))
+            return False
         except ValueError as exc:
             self.gui.show_custom_info("Validation Error", str(exc))
             return False
