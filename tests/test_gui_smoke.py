@@ -42,7 +42,8 @@ class GuiSmoke(unittest.TestCase):
             def __init__(self): self.command = None
             def config(self, **kw): self.command = kw.get("command")
             configure = config
-            def bind(self, *args): pass
+            def bind(self, *args, **kwargs): pass
+            def trace_add(self, *args): pass
         class FakeGUI:
             def __init__(self): self.widgets = {}
             def __getattr__(self,name):
@@ -124,10 +125,25 @@ class GuiSmoke(unittest.TestCase):
                     self.assertEqual([app.notebook.tab(t,"text") for t in app.notebook.tabs()],labels_by_language[lang])
                     self.assertEqual(len(app.components_data),35)
                     self.assertTrue(all(x in app.presets_data for x in ("Minimal","Standard","Custom")))
-                    for button in (app.builder_build_pack_button, app.editor_save_changes_button,app.preview_install_btn,app.firmware_download_btn, app.builder_load_lock_button, app.builder_clear_lock_button):
+                    for button in (app.builder_build_pack_button, app.editor_save_changes_button,app.preview_install_btn,app.firmware_download_btn, app.builder_load_lock_button, app.builder_clear_lock_button, app.builder_preflight_button, app.verify_package_btn):
                         self.assertTrue(button.cget("command"))
                     self.assertEqual(app.builder_load_lock_button.cget("text"), tr("Load Package Lock"))
                     self.assertEqual(app.builder_clear_lock_button.cget("text"), tr("Clear Package Lock"))
+                    self.assertEqual(app.builder_preflight_button.cget("text"), tr("Preflight Check"))
+                    self.assertEqual(app.verify_package_btn.cget("text"), tr("Verify Package"))
+                    app.pack_path.set("fixture.zip")
+                    app.manager.update_install_button_state()
+                    self.assertFalse(app.verify_package_btn.instate(["disabled"]))
+                    self.assertTrue(app.install_btn.instate(["disabled"]))
+                    app.pack_path.set("")
+                    app.manager.update_install_button_state()
+                    previous_windows = set(root.winfo_children())
+                    app.builder.show_preflight()
+                    root.update_idletasks()
+                    preflight_dialogs = [w for w in root.winfo_children() if w not in previous_windows and isinstance(w, tk.Toplevel)]
+                    self.assertEqual(len(preflight_dialogs), 1)
+                    self.assertEqual(preflight_dialogs[0].title(), tr("Preflight Check"))
+                    preflight_dialogs[0].destroy()
                     owner, dep = list(app.components_data)[:2]
                     app.editor.load_component_to_form(owner)
                     app.editor_requires.insert(0, dep)
@@ -154,11 +170,23 @@ class GuiSmoke(unittest.TestCase):
                         self.assertEqual(set(app.builder_list.selection()), {owner, dep})
                         self.assertEqual(app.builder_list.item(owner, "values")[2], "vOld")
                         self.assertEqual(app.manual_versions, manual)
+                    app.builder_search.insert(0, app.components_data[owner]["name"])
+                    app.builder.filter_builder_components()
+                    self.assertEqual(set(app.builder.selected_components()), {owner, dep})
+                    self.assertIn(owner, app.builder_list.selection())
+                    app.builder_status_filter.current(2)
+                    app.builder.refresh_sd_filter()
+                    self.assertFalse(app.builder_list.get_children())
+                    self.assertEqual(set(app.builder.selected_components()), {owner, dep})
+
                     with mock.patch("src.builder.filedialog.asksaveasfilename", return_value="fixture.zip"), \
                          mock.patch("src.builder.recipe_snapshot"), mock.patch("src.builder.assert_recipe"), \
                          mock.patch.object(app.builder, "show_build_progress") as build:
                         app.builder.build_pack()
                         self.assertEqual(tuple(build.call_args.args[0]), tuple(locked["order"]))
+                    app.builder_status_filter.current(0)
+                    app.builder_search.delete(0, "end")
+                    app.builder.filter_builder_components()
                     app.builder.clear_package_lock()
                     self.assertIsNone(app.builder.package_lock)
                     self.assertEqual(app.builder_list.item(owner, "values")[2], "vManual")

@@ -460,7 +460,7 @@ class PostProcessor:
             self.gui.show_custom_info(
                 "Files Not Found",
                 "Configuration files not found on SD card.\n\n"
-                "Please ensure you've extracted a HATS pack to this SD card first.",
+                "Please ensure you've extracted a homebrew pack to this SD card first.",
                 width=450,
                 height=250
             )

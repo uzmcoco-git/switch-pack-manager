@@ -79,22 +79,25 @@ def preview_install(root, archive_path, *, backup_storage=None, require_mount=Tr
     incoming = set()
     old_versions, new_versions = {}, {}
     old_valid, new_valid = True, True
+    archive_path = Path(archive_path)
+    if archive_path.is_symlink() or not archive_path.is_file():
+        raise SafetyError("Select a regular ZIP package.")
     with zipfile.ZipFile(archive_path) as archive:
         infos = zip_entries(archive)
         files = {relative_name(i.filename): i for i in infos if not i.is_dir()}
-        from src.package_lock import LOCK, MAX_LOCK_BYTES, parse_lock
-        for item in infos:
-            name = relative_name(item.filename)
-            if name.split("/")[0].casefold() == LOCK:
-                if name != LOCK or item.is_dir():
-                    plan["conflicts"].append("Package lock must be a single root JSON file.")
-                elif item.file_size > MAX_LOCK_BYTES:
-                    plan["conflicts"].append("Package lock exceeds size limit.")
-                else:
-                    try:
-                        parse_lock(archive.read(item))
-                    except (ValueError, UnicodeError) as exc:
-                        plan["conflicts"].append(f"Invalid package lock: {exc}")
+        from src.package_lock import LOCK
+        from src.package_verify import verify_open_archive
+        try:
+            verification = verify_open_archive(archive, infos)
+            plan["verification"] = verification
+            plan["warnings"].extend(verification["warnings"])
+        except (SafetyError, OSError, ValueError) as exc:
+            plan["verification"] = {"status": "invalid", "warnings": [], "file_digests": {}}
+            plan["conflicts"].append(f"Package integrity: {exc}")
+            plan["protected"] = [relative_name(i.filename) for i in infos
+                                 if relative_name(i.filename).split("/")[0].casefold() in PROTECTED]
+            # Invalid archive must not be read or considered for installation again.
+            return plan
         files.pop(LOCK, None)
         incoming = set(files)
         if not files or not any(n.split("/")[0].lower() in ("atmosphere", "bootloader", "switch") for n in files):
@@ -122,8 +125,7 @@ def preview_install(root, archive_path, *, backup_storage=None, require_mount=Tr
                     raise SafetyError("File/directory conflict.")
                 if info.is_dir():
                     continue
-                with archive.open(info) as stream:
-                    digest = _digest(stream)
+                digest = verification["file_digests"][name]["sha256"]
                 detail = dict(path=name, size=info.file_size, sha256=digest)
                 if not dest.exists():
                     plan["added"].append(detail)
@@ -192,6 +194,12 @@ def preview_install(root, archive_path, *, backup_storage=None, require_mount=Tr
         raise SafetyError("SD target changed during preview.")
     plan["can_install"] = not (plan["protected"] or plan["conflicts"]) and plan["enough_space"]
     return plan
+
+
+def preview_snapshot(result):
+    """Stable approved preview fields; space counts naturally change."""
+    return tuple(result[key] for key in ("added", "changed", "unchanged", "removed",
+                                        "versions", "conflicts", "protected", "verification"))
 
 
 _HISTORY_LOCK = threading.Lock()

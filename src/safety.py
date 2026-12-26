@@ -324,7 +324,7 @@ def card_id(root, create=False):
     marker = confined(root, CARD_MARKER)
     if not marker.exists():
         if not create:
-            raise SafetyError("This SD card has no HATSKitPro backup identity.")
+            raise SafetyError("This SD card has no Switch Pack Manager backup identity.")
         atomic_write(marker, (uuid.uuid4().hex + "\n").encode())
     value = marker.read_text(encoding="ascii").strip()
     if len(value) != 32 or any(c not in "0123456789abcdef" for c in value):
@@ -421,7 +421,7 @@ class CardBackup:
         self.check()
         folder = Path(folder)
         if folder.parent.resolve() != self.storage or folder.is_symlink() or not folder.is_dir():
-            raise SafetyError("Choose a HATSKitPro backup from local backup storage.")
+            raise SafetyError("Choose a Switch Pack Manager backup from local backup storage.")
         info = load_json(folder / "backup.json")
         if not isinstance(info, dict) or info.get("schema") != 1 or info.get("card_id") != card_id(self.root):
             raise SafetyError("Backup does not belong to this SD card.")
@@ -469,17 +469,21 @@ class CardBackup:
                 else:
                     shutil.copy2(source, dest)
 
-    def install(self, archive_path, log=lambda _: None):
+    def install(self, archive_path, log=lambda _: None, *, expected_snapshot=None):
         self.check()
-        from src.operations import preview_install
+        from src.operations import preview_install, preview_snapshot
         plan = preview_install(self.root, archive_path, backup_storage=self.storage,
                                require_mount=self.require_mount)
         if not plan["can_install"]:
             problems = plan["protected"] + plan["conflicts"] + plan["warnings"]
             raise SafetyError("Installation preflight failed: " + "; ".join(problems[:5]))
+        if expected_snapshot is not None and preview_snapshot(plan) != expected_snapshot:
+            raise SafetyError("The pack or card changed since preview. Compare again.")
         with tempfile.TemporaryDirectory(prefix="hats-install-") as tmp:
             staging = Path(tmp)
             names = extract_zip(archive_path, staging)
+            from src.package_verify import verify_staged
+            verify_staged(staging, plan["verification"])
             from src.package_lock import LOCK, read_lock
             if LOCK in names:
                 read_lock(confined(staging, LOCK))

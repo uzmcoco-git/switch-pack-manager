@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Switch Pack Manager - Linux/macOS GUI (based on HATSKit Pro 2.0.2)
-A unified tool for building and managing HATS packs
+A unified tool for building and managing homebrew packs
 """
 
 import ttkbootstrap as ttk
@@ -263,7 +263,7 @@ class SwitchPackManagerGUI:
 
         ttk.Label(header_frame, text=APP_NAME,
                   font=('TkDefaultFont', 18, 'bold')).pack()
-        ttk.Label(header_frame, text=tr("Build, Edit, and Manage HATS Packs"),
+        ttk.Label(header_frame, text=tr("Build, Edit, and Manage Homebrew Packs"),
                   font=('TkDefaultFont', 10)).pack()
 
         # Create notebook (tabs)
@@ -294,7 +294,7 @@ class SwitchPackManagerGUI:
         status_text = f"Loaded {len(self.components_data)} components"
         if self.last_build_data:
             pack_name = self.last_build_data.get('pack_name', 'N/A')
-            # Extract the build info from pack name (e.g., "HATS-20251010-fad2d63.zip" -> "HATS-20251010-fad2d63")
+            # Extract the build info from pack name (e.g., "SwitchPack-20251010-fad2d63.zip" -> "SwitchPack-20251010-fad2d63")
             if pack_name != 'N/A' and pack_name.endswith('.zip'):
                 pack_name = pack_name[:-4]  # Remove .zip extension
             status_text += f" | Last build: {pack_name}"
@@ -318,20 +318,20 @@ class SwitchPackManagerGUI:
                   font=('TkDefaultFont', 10)).pack(pady=(0, 20))
 
         ttk.Label(info_frame, text=tr("A unified tool for building and managing\n"
-                                   "HATS packs for Nintendo Switch CFW"),
+                                   "homebrew packs for Nintendo Switch CFW"),
                   justify=CENTER, wraplength=350).pack(pady=(0, 20))
 
         ttk.Label(info_frame, text=tr("Features:"),
                   font=('TkDefaultFont', 10, 'bold')).pack(anchor=W, pady=(10, 5))
 
         features = [
-            "• Build custom HATS packs",
+            "• Build custom homebrew packs",
             "• Edit component definitions",
             "• Manage installed components",
             "• Trash bin with restore capability"
         ]
         for feature in features:
-            ttk.Label(info_frame, text=feature).pack(anchor=W, padx=10)
+            ttk.Label(info_frame, text=tr(feature)).pack(anchor=W, padx=10)
 
         ttk.Button(info_frame, text=tr("Close"), command=about_dialog.destroy,
                    bootstyle="primary").pack(pady=(20, 0))
@@ -344,7 +344,7 @@ class SwitchPackManagerGUI:
         info_frame = ttk.Labelframe(self.builder_tab, text=tr("Information"), padding="10")
         info_frame.pack(fill=X, padx=10, pady=5)
 
-        ttk.Label(info_frame, text=tr("Select components to include in your HATS pack. Use Ctrl+Click or Shift+Click to select multiple.\n"
+        ttk.Label(info_frame, text=tr("Select components to include in your pack. Use Ctrl+Click or Shift+Click to select multiple.\n"
                                    "💡 Double-click any component to set a specific version manually."),
                 font=('TkDefaultFont', 9)).pack()
 
@@ -369,6 +369,20 @@ class SwitchPackManagerGUI:
         ttk.Label(filter_frame, text=tr("Category:")).pack(side=LEFT, padx=(0, 5))
         self.builder_category_filter = ttk.Combobox(filter_frame, state="readonly", width=15)
         self.builder_category_filter.pack(side=LEFT)
+
+        # Status filter is independent of search/category and reads only the selected card.
+        from src.smart_filters import STATUS_FILTERS
+        status_frame = ttk.Frame(left_frame)
+        status_frame.pack(fill=X, pady=(0, 5))
+        ttk.Label(status_frame, text=tr("Status:")).pack(side=LEFT, padx=(0, 5))
+        self.builder_status_filter = ttk.Combobox(status_frame, state="readonly",
+            values=[tr(value) for value in STATUS_FILTERS], width=26)
+        self.builder_status_filter.current(0)
+        self.builder_status_filter.pack(side=LEFT, fill=X, expand=True)
+        self.builder_sd_status = ttk.Label(left_frame,
+            text=tr("No SD card selected; installed status unknown."),
+            wraplength=380, bootstyle="secondary")
+        self.builder_sd_status.pack(fill=X, pady=(0, 5))
 
         # Component list
         list_frame = ttk.Frame(left_frame)
@@ -400,9 +414,9 @@ class SwitchPackManagerGUI:
         # Buttons under list
         left_buttons = ttk.Frame(left_frame)
         left_buttons.pack(fill=X, pady=(5, 0))
-        self.builder_select_all_button = ttk.Button(left_buttons, text=tr("Select All"), bootstyle="secondary")
+        self.builder_select_all_button = ttk.Button(left_buttons, text=tr("Select Visible"), bootstyle="secondary")
         self.builder_select_all_button.pack(side=LEFT, padx=2)
-        self.builder_clear_selection_button = ttk.Button(left_buttons, text=tr("Clear Selection"), bootstyle="secondary")
+        self.builder_clear_selection_button = ttk.Button(left_buttons, text=tr("Clear All"), bootstyle="secondary")
         self.builder_clear_selection_button.pack(side=LEFT, padx=2)
         self.builder_fetch_versions_button = ttk.Button(left_buttons, text=tr("Fetch Versions"), bootstyle="info")
         self.builder_fetch_versions_button.pack(side=LEFT, padx=2)
@@ -475,14 +489,13 @@ class SwitchPackManagerGUI:
         action_frame = ttk.Frame(self.builder_tab, padding="10")
         action_frame.pack(fill=X, padx=10, pady=5)
 
-        ttk.Label(action_frame, text=tr("Tip: Select components from the left list, then click Build Pack"),
-                font=('TkDefaultFont', 8), bootstyle="warning").pack(side=LEFT)
-
         button_container = ttk.Frame(action_frame)
         button_container.pack(side=RIGHT)
 
         self.builder_view_details_button = ttk.Button(button_container, text=tr("View Details"), bootstyle="info-outline")
         self.builder_view_details_button.pack(side=LEFT, padx=5)
+        self.builder_preflight_button = ttk.Button(button_container, text=tr("Preflight Check"), bootstyle="warning-outline")
+        self.builder_preflight_button.pack(side=LEFT, padx=5)
         self.builder_build_pack_button = ttk.Button(button_container, text=tr("Build Pack"), bootstyle="success", width=15)
         self.builder_build_pack_button.pack(side=LEFT, padx=5)
 
@@ -798,16 +811,23 @@ class SwitchPackManagerGUI:
         installer_frame = ttk.Labelframe(self.manager_tab, text=tr("Pack Installer"), padding="10")
         installer_frame.pack(fill=X, padx=10, pady=(10, 5))
 
+        # Separate path and actions so translated buttons fit smaller screens.
+        pack_row = ttk.Frame(installer_frame)
+        pack_row.pack(fill=X, pady=(0, 5))
+        action_row = ttk.Frame(installer_frame)
+        action_row.pack(fill=X)
         self.pack_path = ttk.StringVar()
-        pack_entry = ttk.Entry(installer_frame, textvariable=self.pack_path, state="readonly")
+        pack_entry = ttk.Entry(pack_row, textvariable=self.pack_path, state="readonly")
         pack_entry.pack(side=LEFT, padx=5, fill=X, expand=True)
 
-        self.manager_select_pack_btn = ttk.Button(installer_frame, text=tr("Select Pack (.zip)..."), bootstyle="info")
+        self.manager_select_pack_btn = ttk.Button(pack_row, text=tr("Select Pack (.zip)..."), bootstyle="info")
         self.manager_select_pack_btn.pack(side=LEFT, padx=5)
-        self.install_btn = ttk.Button(installer_frame, text=tr("Install to SD Card"), state=DISABLED)
-        self.install_btn.pack(side=LEFT, padx=5)
-        self.preview_install_btn = ttk.Button(installer_frame, text=tr("Compare / Preview"), state=DISABLED, bootstyle="info-outline")
+        self.verify_package_btn = ttk.Button(action_row, text=tr("Verify Package"), state=DISABLED, bootstyle="info-outline")
+        self.verify_package_btn.pack(side=LEFT, padx=5)
+        self.preview_install_btn = ttk.Button(action_row, text=tr("Compare / Preview"), state=DISABLED, bootstyle="info-outline")
         self.preview_install_btn.pack(side=LEFT, padx=5)
+        self.install_btn = ttk.Button(action_row, text=tr("Install to SD Card"), state=DISABLED)
+        self.install_btn.pack(side=LEFT, padx=5)
         backup_tools = ttk.Frame(self.manager_tab, padding=(10, 2))
         backup_tools.pack(fill=X)
         self.manager_backup_btn = ttk.Button(backup_tools, text=tr("Backup Pack Files"), bootstyle="secondary")
@@ -1158,7 +1178,7 @@ class SwitchPackManagerGUI:
             self.show_custom_info(
                 "No Configuration Found",
                 "Could not find configuration files on the selected SD card.\n\n"
-                "Please ensure you've extracted a HATS pack to this SD card first.\n\n"
+                "Please ensure you've extracted a homebrew pack to this SD card first.\n\n"
                 "You can still configure settings, they will be applied when you save.",
                 width=500,
                 height=280

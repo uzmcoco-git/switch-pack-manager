@@ -11,6 +11,19 @@ def get_language():
     return _language
 
 _PAIRS = """
+Status:|Durum:
+All|Tümü
+Selected|Seçili
+Installed|Yüklü
+Update available|Güncelleme mevcut
+Different available version|Farklı sürüm mevcut
+No SD card selected; installed status unknown.|SD kart seçilmedi; yüklü sürüm durumu bilinmiyor.
+No SD card manifest; installed status unknown.|SD kart bildirimi yok; yüklü sürüm durumu bilinmiyor.
+Installed status from selected SD manifest.|Yüklü durum bilgisi seçili SD kart bildiriminden.
+SD manifest unavailable; installed status unknown.|SD kart bildirimine erişilemiyor; yüklü durum bilinmiyor.
+Select Visible|Görünenleri Seç
+Clear All|Tümünü Temizle
+{count} hidden by filters|{count} filtre nedeniyle gizli
 Save changes before leaving? Yes: Save, No: Discard, Cancel: Stay.|Çıkmadan önce değişiklikler kaydedilsin mi? Evet: Kaydet, Hayır: Vazgeç, İptal: Kal.
 Component name and category are required.|Bileşen adı ve kategori gereklidir.
 Invalid GitHub repository.|Geçersiz GitHub deposu.
@@ -30,7 +43,7 @@ Pack Builder|Paket Oluşturucu
 Component Editor|Bileşen Düzenleyici
 Manager|Yönetici
 Extra Config|Ek Yapılandırma
-Build, Edit, and Manage HATS Packs|HATS paketlerini oluştur, düzenle ve yönet
+Build, Edit, and Manage Homebrew Packs|Homebrew paketlerini oluştur, düzenle ve yönet
 Information|Bilgi
 Available Components|Mevcut Bileşenler
 Selected Components|Seçili Bileşenler
@@ -110,7 +123,7 @@ Select SD Card...|SD Kart Seç...
 Select SD Card Root Directory|SD Kart Kök Dizinini Seç
 Select SD Card Root Folder|SD Kart Kök Dizinini Seç
 Select Switch Pack Manager backup|Switch Pack Manager Yedeği Seç
-Select HATS Pack|HATS Paketi Seç
+Select Pack|Paket Seç
 Save All Settings|Tüm Ayarları Kaydet
 Show Current Configuration|Mevcut Yapılandırmayı Göster
 Settings Detected|Ayarlar Algılandı
@@ -224,7 +237,7 @@ files|dosya
 Confirm clean installation|Temiz kurulumu onayla
 Install refused|Kurulum reddedildi
 Install with backup|Yedekle ve Kur
-Install HATS Pack|HATS Paketini Kur
+Install Pack|Paketi Kur
 Backup card|Kartı yedekle
 Backup refused|Yedekleme reddedildi
 Create backup|Yedek oluştur
@@ -251,7 +264,7 @@ Failed to fetch|Bilgi getirilemedi
 Build Complete|Paket Hazır
 Build Failed|Paket Oluşturulamadı
 Build failed|Paket oluşturulamadı
-Building HATS Pack...|HATS paketi oluşturuluyor...
+Building Pack...|Paket oluşturuluyor...
 Building Pack|Paket Oluşturuluyor
 Clear|Temizle
 Fetching Versions|Sürümler Getiriliyor
@@ -262,7 +275,7 @@ No Preset|Profil Yok
 No Selection|Seçim Yok
 Preset Loaded|Profil Yüklendi
 Preset Not Found|Profil Bulunamadı
-Save HATS Pack|HATS Paketi Kaydet
+Save Pack|Paketi Kaydet
 Please select a preset to load.|Yüklemek için bir profil seçin.
 Please select at least one component to build.|Oluşturmak için en az bir bileşen seçin.
 Please select at least one component to fetch versions.|Sürüm almak için en az bir bileşen seçin.
@@ -322,8 +335,8 @@ Features:|Özellikler:
 """
 _TRANSLATIONS = dict(line.split("|",1) for line in _PAIRS.strip().splitlines())
 _TRANSLATIONS.update({
-    "A unified tool for building and managing\nHATS packs for Nintendo Switch CFW": "Nintendo Switch CFW için HATS paketlerini\noluşturma ve yönetme aracı",
-    "Select components to include in your HATS pack. Use Ctrl+Click or Shift+Click to select multiple.\n💡 Double-click any component to set a specific version manually.": "Pakete eklenecek bileşenleri seçin. Ctrl+Tık veya Shift+Tık ile çoklu seçim yapın.\n💡 Belirli bir sürümü seçmek için bileşene çift tıklayın.",
+    "A unified tool for building and managing\nhomebrew packs for Nintendo Switch CFW": "Nintendo Switch CFW için homebrew paketlerini\noluşturma ve yönetme aracı",
+    "Select components to include in your pack. Use Ctrl+Click or Shift+Click to select multiple.\n💡 Double-click any component to set a specific version manually.": "Pakete eklenecek bileşenleri seçin. Ctrl+Tık veya Shift+Tık ile çoklu seçim yapın.\n💡 Belirli bir sürümü seçmek için bileşene çift tıklayın.",
     "Tip: Select components from the left list, then click Build Pack": "İpucu: Sol listeden bileşenleri seçip Paket Oluştur'a tıklayın.",
     "Enter your GitHub PAT to increase API rate limits.\nThis is optional but recommended for building packs.": "API sınırlarını artırmak için GitHub PAT anahtarınızı girin.\nİsteğe bağlıdır.",
     "Configure how official HATS packs are downloaded from GitHub.": "Resmi HATS paketlerinin GitHub'dan nasıl indirileceğini yapılandırın.",
@@ -364,7 +377,7 @@ _TRANSLATIONS.update({
     "Firmware Pack": "Firmware Paketi",
     "Only download firmware you are authorized to use. It will be saved separately, not installed.": "Yalnızca kullanma yetkiniz olan firmware dosyalarını indirin. Ayrı kaydedilir, kurulmaz.",
     "Firmware saved separately.": "Firmware ayrı klasöre kaydedildi.",
-    "Firmware files cannot be installed as a HATS pack.": "Firmware dosyaları HATS paketi olarak kurulamaz.",
+    "Firmware files cannot be installed as a homebrew pack.": "Firmware dosyaları homebrew paketi olarak kurulamaz.",
     "Cancel Build": "Paket Oluşturmayı İptal Et",
     "Cancelling...": "İptal ediliyor...",
     "Finishing...": "Tamamlanıyor...",
@@ -401,8 +414,8 @@ _TRANSLATIONS.update({
     "The selected file name will be kept automatically.": "Seçilen dosya adı otomatik korunur.",
     "• Blocks Nintendo hosts for sysMMC\n• Blanks sysMMC PRODINFO\n• Enables sys-patch firmware update blocking": "• sysMMC için Nintendo adreslerini engeller\n• sysMMC PRODINFO'yu boş gösterir\n• sys-patch firmware güncelleme engelini etkinleştirir",
     "• Opens sysMMC Nintendo hosts\n• Disables sysMMC PRODINFO blanking\n• Keeps sys-patch network patches on, updates allowed": "• sysMMC Nintendo adreslerini açar\n• sysMMC PRODINFO boş göstermeyi kapatır\n• sys-patch ağ yamaları açık, güncellemeler izinli",
-    "Configuration files not found on SD card.\n\nPlease ensure you've extracted a HATS pack to this SD card first.": "SD kartta yapılandırma dosyaları bulunamadı.\n\nÖnce bu SD karta HATS paketi çıkardığınızdan emin olun.",
-    "Could not find configuration files on the selected SD card.\n\nPlease ensure you've extracted a HATS pack to this SD card first.\n\nYou can still configure settings, they will be applied when you save.": "Seçilen SD kartta yapılandırma dosyaları bulunamadı.\n\nÖnce HATS paketini karta çıkardığınızdan emin olun.\n\nAyarları seçebilirsiniz; kaydederken doğrulanır.",
+    "Configuration files not found on SD card.\n\nPlease ensure you've extracted a homebrew pack to this SD card first.": "SD kartta yapılandırma dosyaları bulunamadı.\n\nÖnce bu SD karta bir homebrew paketi çıkardığınızdan emin olun.",
+    "Could not find configuration files on the selected SD card.\n\nPlease ensure you've extracted a homebrew pack to this SD card first.\n\nYou can still configure settings, they will be applied when you save.": "Seçilen SD kartta yapılandırma dosyaları bulunamadı.\n\nÖnce homebrew paketini karta çıkardığınızdan emin olun.\n\nAyarları seçebilirsiniz; kaydederken doğrulanır.",
     "Enter a GitHub repository as owner/repo or a full github.com URL.": "GitHub deposunu sahip/depo veya tam github.com adresi olarak girin.",
     "Enter a relative pack path.": "Pakete göreli bir yol girin.",
     "Form cleared. Enter a unique Component ID and fill in the details, then click 'Save Changes'.": "Form temizlendi. Benzersiz bileşen kimliği ve ayrıntıları girip Değişiklikleri Kaydet'e tıklayın.",
@@ -485,4 +498,44 @@ _TRANSLATIONS.update({
     "Locked asset bytes or identity differ.": "Kilitli dosyanın içeriği veya kimliği farklı.",
     "Locked build payload hash or provenance differs.": "Kilitli paket içerik özeti veya kaynak bilgisi farklı.",
     "Build recipe or extras changed during build.": "Paket tarifi veya ekler oluşturma sırasında değişti.",
+})
+
+_TRANSLATIONS.update({
+    "• Build custom homebrew packs": "• Özel homebrew paketleri oluştur",
+    "• Edit component definitions": "• Bileşen tanımlarını düzenle",
+    "• Manage installed components": "• Kurulu bileşenleri yönet",
+    "• Trash bin with restore capability": "• Geri yükleme destekli çöp kutusu",
+    "This SD card has no Switch Pack Manager backup identity.": "Bu SD kartın Switch Pack Manager yedekleme kimliği yok.",
+    "Choose a Switch Pack Manager backup from local backup storage.": "Yerel yedek deposundan bir Switch Pack Manager yedeği seçin.",
+    "Preflight Check": "Ön Kontrol",
+    "Selected components: {count}": "Seçili bileşenler: {count}",
+    "Errors": "Hatalar",
+    "Warnings": "Uyarılar",
+    "No local blocking errors found.": "Yerel engelleyici hata bulunmadı.",
+    "No static destination warnings found.": "Statik hedef uyarısı bulunmadı.",
+    "Read-only local check. Remote availability, actual release compatibility and all file collisions are not verified.": "Salt okunur yerel kontrol. Uzak kaynak erişimi, gerçek sürüm uyumluluğu ve tüm dosya çakışmaları doğrulanmaz.",
+    "Invalid component selection.": "Geçersiz bileşen seçimi.",
+    "Invalid component dependency definitions.": "Geçersiz bileşen bağımlılığı tanımları.",
+    "{component}: invalid component source, asset or processing definition.": "{component}: geçersiz bileşen kaynağı, dosya veya işleme tanımı.",
+    "{component}: invalid filename pattern for asset {number}.": "{component}: {number}. dosyanın adı deseni geçersiz.",
+    "{component}: asset {number} has exclusions without archive extraction.": "{component}: {number}. dosyada arşiv çıkarma olmadan hariç tutma var.",
+    "{component}: invalid processing action at asset {number}, step {step}.": "{component}: {number}. dosyanın {step}. işleme adımı geçersiz.",
+    "{component}: invalid extra definitions.": "{component}: geçersiz ek dosya tanımları.",
+    "{component}: invalid extra {number}.": "{component}: {number}. ek dosya geçersiz.",
+    "{component}: required extra {number} is missing.": "{component}: zorunlu {number}. ek dosya eksik.",
+    "{component}: optional extra {number} is missing.": "{component}: isteğe bağlı {number}. ek dosya eksik.",
+    "Possible destination conflict: {first} and {second} ({path}).": "Olası hedef çakışması: {first} ve {second} ({path}).",
+    "Archive contents, wildcard filenames and dynamic processing paths cannot be fully checked until build.": "Arşiv içeriği, joker karakterli dosya adları ve dinamik işleme yolları paket oluşturulana kadar tümüyle denetlenemez.",
+    "Verify Package": "Paketi doğrula",
+    "Checking package integrity...": "Paket bütünlüğü denetleniyor...",
+    "Package verification cancelled.": "Paket doğrulama iptal edildi.",
+    "Package verification failed": "Paket doğrulaması başarısız",
+    "Package integrity verified": "Paket bütünlüğü doğrulandı",
+    "Package integrity unverifiable": "Paket bütünlüğü doğrulanamıyor",
+    "Package lock verified": "Paket kilidi doğrulandı",
+    "Content SHA-256": "İçerik SHA-256",
+    "Legacy package: archive structure and CRC checked, but no verifiable payload manifest is available.": "Eski paket: arşiv yapısı ve CRC denetlendi, ancak doğrulanabilir içerik manifesti yok.",
+    "No publisher authentication was performed.": "Yayıncı kimlik doğrulaması yapılmadı.",
+    "Integrity matches the package's own manifest; no publisher authentication was performed.": "Bütünlük paketin kendi manifestiyle eşleşiyor; yayıncı kimlik doğrulaması yapılmadı.",
+    "Package has payload integrity metadata but predates the reproducibility lock.": "Paket içerik bütünlüğü üst verilerine sahip, ancak yeniden üretim kilidinden önce oluşturulmuş.",
 })

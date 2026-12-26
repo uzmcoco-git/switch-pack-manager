@@ -5,12 +5,20 @@
 ### English
 - Package locks record ordered component recipes, exact resolved release tags, asset fingerprints and final payload hash. Rebuilds verify those values before creating the ZIP; they do not guarantee byte-identical archive metadata or continued asset availability.
 - Optional component dependency, conflict and exact compatible-version rules are checked before download and against actual resolved versions before publication. No selection is silently changed.
+- Local preflight reports missing dependencies, invalid sources/recipes and possible destination conflicts before downloads; remote contents are not assumed.
+- Verify Package checks ZIP structure, payload SHA-256, manifest and lock consistency without an SD card; older archives without integrity metadata are explicitly unverifiable. Installation rechecks the approved archive and staged bytes before backup or writes.
+- Smart filters preserve hidden selections and distinguish installed components, newer numeric release tags and different unordered tags using the selected SD manifest and fetched versions.
+- Consistent Switch Pack Manager interface and custom package names; removed repeated hints while preserving genuine upstream HATS download labels and attribution.
 - Exercise rollback fault injection through a canonical path alias to cover macOS filesystem behavior.
 - Removed special backup and cleanup handling for obsolete HATS version reports. Existing unmanaged reports on cards are not automatically deleted.
 
 ### Türkçe
 - Paket kilitleri sıralı bileşen tariflerini, kesin sürüm etiketlerini, dosya parmak izlerini ve son içerik özetini kaydeder. Yeniden oluşturma ZIP'i oluşturmadan önce bunları doğrular; arşiv üst verilerinin birebir eşitliğini veya dosyaların sürekli erişilebilirliğini garanti etmez.
 - İsteğe bağlı bileşen bağımlılığı, çakışma ve kesin uyumlu sürüm kuralları indirme öncesi ve paket yayımlanmadan önce gerçek çözümlenmiş sürümlerle denetlenir. Hiçbir seçim sessizce değiştirilmez.
+- Yerel ön kontrol indirmeden önce eksik bağımlılıkları, geçersiz kaynakları/tarifleri ve olası hedef çakışmalarını bildirir; uzak dosyaların içeriği varsayılmaz.
+- Paket Doğrula SD kart olmadan ZIP yapısını, içerik SHA-256 değerini, manifest ve kilit tutarlılığını denetler; bütünlük üst verisi olmayan eski arşivler açıkça doğrulanamaz olarak gösterilir. Kurulum, yedeklemeden veya yazmadan önce onaylanan arşivi ve hazırlanan dosyaları yeniden denetler.
+- Akıllı filtreler gizli seçimleri korur; seçili SD manifesti ve alınan sürümlerle kurulu bileşenleri, daha yeni sayısal etiketleri ve sıralanamayan farklı etiketleri ayırır.
+- Tutarlı Switch Pack Manager arayüzü ve özel paket isimleri; tekrar eden ipuçları kaldırılırken gerçek upstream HATS indirme etiketleri ve atıflar korunur.
 - macOS dosya sistemi davranışını kapsamak için geri alma hata tetikleme testi standart yol takma adıyla denenir.
 - Eski HATS sürüm raporlarına özel yedekleme ve temizleme kaldırıldı. Kartlardaki yönetilmeyen mevcut raporlar otomatik silinmez.
 

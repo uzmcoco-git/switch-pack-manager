@@ -3,13 +3,13 @@
 ## v0.2.2 candidate / adayı
 
 ### English
-- Local Linux Python: 114 passed, one display-dependent Tk test skipped. The suite includes pre-download dependency/conflict validation, actual tag compatibility, locked replay, drift refusal, metadata handling and rollback.
-- Python compilation, launcher syntax and whitespace checks passed. The Tk display test exercises both languages, lock confirmation/selection and dependency fields when a display is available.
+- Local Linux Python: 137 passed, one display-dependent Tk test skipped. The suite includes pre-download dependency/conflict validation, actual tag compatibility, locked replay, drift refusal, metadata handling, local preflight, package integrity and staged-file verification, persistent filters and rollback.
+- Python compilation, launcher syntax and whitespace checks passed. The Tk display test exercises both languages, lock confirmation/selection, dependency fields, preflight, verify-button state and hidden selections when a display is available.
 - Candidate CI and physical Linux/macOS/SD tests pending. No real third-party downloads or card writes.
 
 ### Türkçe
-- Yerel Linux Python: 114 başarılı, ekrana bağlı bir Tk testi atlandı. Testler indirme öncesi bağımlılık/çakışma doğrulaması, gerçek etiket uyumluluğu, kilitli yeniden oluşturma, değişiklik reddi, üst veri yönetimi ve geri almayı kapsar.
-- Python derleme, başlatıcı sözdizimi ve boşluk kontrolleri başarılı. Ekran bulunduğunda Tk testi iki dili, kilit onayı/seçimi ve bağımlılık alanlarını sınar.
+- Yerel Linux Python: 137 başarılı, ekrana bağlı bir Tk testi atlandı. Testler indirme öncesi bağımlılık/çakışma doğrulaması, gerçek etiket uyumluluğu, kilitli yeniden oluşturma, değişiklik reddi, üst veri yönetimi, yerel ön kontrol, paket bütünlüğü ve hazırlanan dosya doğrulaması, kalıcı filtre seçimi ve geri almayı kapsar.
+- Python derleme, başlatıcı sözdizimi ve boşluk kontrolleri başarılı. Ekran bulunduğunda Tk testi iki dili, kilit onayı/seçimi, bağımlılık alanları, ön kontrol, doğrulama butonu durumu ve gizli seçimleri sınar.
 - Aday CI ve fiziksel Linux/macOS/SD testleri bekliyor. Gerçek üçüncü taraf indirmesi veya karta yazma yapılmadı.
 
 ## v0.2.1 candidate / adayı

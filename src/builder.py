@@ -28,8 +28,11 @@ from src.downloads import download_file, DownloadError, DownloadCancelled
 from src.i18n import tr
 from src.catalog import ordered_catalog, category_key
 from src.operations import OperationHistory
+from src.smart_filters import STATUS_FILTERS, installed_components, matches_status, merge_visible_selection
 from src.dependencies import check_selection, check_resolved_versions
+from src.preflight import inspect_selection
 from src.package_lock import LOCK, read_lock, recipe_snapshot, assert_recipe, make_lock, verify_asset
+from src.package_verify import canonical_content_sha256
 
 
 class PackBuilder:
@@ -44,6 +47,9 @@ class PackBuilder:
         self.active_builder_preset = None
         self._build_busy = False
         self.package_lock = None
+        self._selected_ids = None
+        self._installed = None
+        self._rendering_selection = False
 
         # Connect event handlers to UI widgets
         self.connect_events()
@@ -52,7 +58,7 @@ class PackBuilder:
         """Create a GitHub API request with optional PAT authentication."""
         headers = {
             'Accept': 'application/vnd.github.v3+json',
-            'User-Agent': 'HATSKit-Pro-Builder'
+            'User-Agent': 'Switch-Pack-Manager'
         }
 
         token = getattr(self.gui, 'github_token', '').strip()
@@ -66,7 +72,7 @@ class PackBuilder:
         """Create a request that downloads a GitHub release asset."""
         headers = {
             'Accept': 'application/octet-stream',
-            'User-Agent': 'HATSKit-Pro-Builder'
+            'User-Agent': 'Switch-Pack-Manager'
         }
 
         token = getattr(self.gui, 'github_token', '').strip()
@@ -87,6 +93,9 @@ class PackBuilder:
         # Search and filter
         self.gui.builder_search.bind('<KeyRelease>', self.filter_builder_components)
         self.gui.builder_category_filter.bind('<<ComboboxSelected>>', self.filter_builder_components)
+        self.gui.builder_status_filter.bind('<<ComboboxSelected>>', self.refresh_sd_filter)
+        self.gui.notebook.bind('<<NotebookTabChanged>>', self._on_tab_change, add='+')
+        self.gui.sd_path.trace_add('write', lambda *_: self.refresh_sd_filter())
 
         # Selection change
         self.gui.builder_list.bind('<<TreeviewSelect>>', self.on_builder_selection_change)
@@ -103,6 +112,7 @@ class PackBuilder:
             ("builder_clear_selection_button", self.builder_clear_selection),
             ("builder_fetch_versions_button", self.fetch_github_versions),
             ("builder_view_details_button", self.show_component_details),
+            ("builder_preflight_button", self.show_preflight),
             ("builder_build_pack_button", self.build_pack),
             ("builder_load_preset_button", self.load_builder_preset),
             ("builder_load_lock_button", self.load_package_lock),
@@ -209,13 +219,7 @@ class PackBuilder:
                     check_cancel()
                     digest.update(block)
             payload.append(dict(path=name, size=path.stat().st_size, sha256=digest.hexdigest()))
-        provenance = {cid: {"version": entry["version"],
-                            "assets": [{k: asset[k] for k in ("filename", "size", "sha256")}
-                                       for asset in entry["assets"]]}
-                      for cid, entry in components.items()}
-        data = json.dumps({"schema": 1, "components": provenance, "payload": payload},
-                          sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
-        return hashlib.sha256(data).hexdigest(), payload
+        return canonical_content_sha256(components, payload), payload
 
     @staticmethod
     def _available_version(component):
@@ -343,77 +347,91 @@ class PackBuilder:
                 log(f"  ⚠️ Error fetching Atmosphere firmware info: {e}")
             return "N/A", "N/A"
 
+    def _on_tab_change(self, event=None):
+        if self.gui.notebook.select() == str(self.gui.builder_tab):
+            self.refresh_sd_filter()
+
+    def refresh_sd_filter(self, event=None):
+        """Read the selected card only; no network/version fetching."""
+        self._installed, message = installed_components(self.gui.sd_path.get())
+        self.gui.builder_sd_status.config(text=tr(message))
+        self.filter_builder_components()
+
+    def _status_value(self):
+        index = self.gui.builder_status_filter.current()
+        return STATUS_FILTERS[index] if 0 <= index < len(STATUS_FILTERS) else "All"
+
+    def _sync_visible_selection(self):
+        if self._selected_ids is None or self._rendering_selection:
+            return
+        self._selected_ids = merge_visible_selection(self._selected_ids,
+            self.gui.builder_list.get_children(), self.gui.builder_list.selection())
+
+    def selected_components(self):
+        """All selected IDs, including those hidden by filters, in catalog order."""
+        self._sync_visible_selection()
+        selected = self._selected_ids or set()
+        return tuple(cid for cid in ordered_catalog(self.gui.components_data) if cid in selected)
+
     def populate_builder_list(self):
-        """Populate builder list with components"""
-        # Clear existing items
-        for item in self.gui.builder_list.get_children():
-            self.gui.builder_list.delete(item)
-        
-        components = self.gui.components_data
-        categories = set(comp.get('category', 'Unknown') for comp in components.values())
-        
-        # Update category filter
-        self.gui.builder_category_filter['values'] = ['All Categories'] + sorted(categories, key=category_key)
-        self.gui.builder_category_filter.set('All Categories')
-        
-        # Now, populate the list using the filter logic
+        """Initial load restores defaults once; catalog reload retains selection."""
+        self._sync_visible_selection()
+        categories = set(comp.get('category', 'Unknown') for comp in self.gui.components_data.values())
+        previous = self.gui.builder_category_filter.get()
+        choices = ['All Categories'] + sorted(categories, key=category_key)
+        self.gui.builder_category_filter['values'] = choices
+        self.gui.builder_category_filter.set(previous if previous in choices else 'All Categories')
+        if self._selected_ids is None:
+            last_build = self.gui.last_build_data.get('components', {})
+            self._selected_ids = set(last_build) if last_build else {
+                cid for cid, comp in self.gui.components_data.items() if comp.get('default', False)}
+        self._selected_ids.intersection_update(self.gui.components_data)
         self.filter_builder_components(initial_load=True)
-    
+
     def filter_builder_components(self, event=None, initial_load=False):
-        """Filter components based on search and category. Also handles initial population."""
-        
+        """Render filtered rows without replacing hidden selection."""
+        if self._selected_ids is None:
+            return
         if not initial_load:
-            selected_ids = self.gui.builder_list.selection()
-
-        search_term = self.gui.builder_search.get().lower()
+            self._sync_visible_selection()
+        search_term = self.gui.builder_search.get().casefold()
         category_filter = self.gui.builder_category_filter.get()
-        last_build_components = self.gui.last_build_data.get('components', {})
-
-        for item in self.gui.builder_list.get_children():
-            self.gui.builder_list.delete(item)
-
-        for comp_id, comp_data in ordered_catalog(self.gui.components_data).items():
-            name = comp_data['name'].lower()
-            category = comp_data['category']
-
-            # Apply filters
-            if search_term and search_term not in name:
-                continue
-            if category_filter != 'All Categories' and category != category_filter:
-                continue
-
-            display_name = comp_data['name']
-
-            # Get manual version if set
-            manual_version = self.gui.manual_versions.get(comp_id, "Latest")
-            lock_entry = (getattr(self, "package_lock", None) or {}).get("components", {}).get(comp_id)
-            if lock_entry is not None:
-                manual_version = lock_entry["version"] or "N/A"
-
-            self.gui.builder_list.insert('', END, iid=comp_id,
-                                         values=(display_name, category, manual_version))
-
-        # Handle selection
-        if initial_load: # On first load, prioritize last build, then defaults
-            if last_build_components: # Restore from last build
-                for comp_id in last_build_components:
-                    if self.gui.builder_list.exists(comp_id):
-                        self.gui.builder_list.selection_add(comp_id)
-            else: # Or, select defaults
-                for comp_id, comp_data in self.gui.components_data.items():
-                    if comp_data.get('default', False) and self.gui.builder_list.exists(comp_id):
-                        self.gui.builder_list.selection_add(comp_id)
-        else: # On subsequent filters, just re-apply the previous selection
-            for comp_id in selected_ids: 
-                if self.gui.builder_list.exists(comp_id):
-                    self.gui.builder_list.selection_add(comp_id)
-        
+        status = self._status_value()
+        self._rendering_selection = True
+        try:
+            for item in self.gui.builder_list.get_children():
+                self.gui.builder_list.delete(item)
+            for comp_id, comp_data in ordered_catalog(self.gui.components_data).items():
+                name = comp_data.get('name', comp_id)
+                category = comp_data.get('category', 'Unknown')
+                if search_term and search_term not in name.casefold():
+                    continue
+                if category_filter != 'All Categories' and category != category_filter:
+                    continue
+                if not matches_status(comp_id, comp_data, self._selected_ids, self._installed, status):
+                    continue
+                manual_version = self.gui.manual_versions.get(comp_id, "Latest")
+                lock_entry = (self.package_lock or {}).get("components", {}).get(comp_id)
+                if lock_entry is not None:
+                    manual_version = lock_entry["version"] or "N/A"
+                self.gui.builder_list.insert('', END, iid=comp_id,
+                                             values=(name, category, manual_version))
+            self.gui.builder_list.selection_set(tuple(
+                cid for cid in self.gui.builder_list.get_children() if cid in self._selected_ids))
+        finally:
+            self._rendering_selection = False
         self.update_builder_preview()
 
     def on_builder_selection_change(self, event=None):
-        """Update preview when selection changes"""
-        self.update_builder_preview()
-    
+        if self._rendering_selection or self._selected_ids is None:
+            return
+        before = self._selected_ids.copy()
+        self._sync_visible_selection()
+        if before != self._selected_ids and self._status_value() == "Selected":
+            self.filter_builder_components(initial_load=True)
+        else:
+            self.update_builder_preview()
+
     def update_builder_preview(self):
         """Update the selected components preview"""
         # Clear preview
@@ -421,7 +439,7 @@ class PackBuilder:
             self.gui.builder_preview.delete(item)
 
         # Get selected items
-        selected = self.gui.builder_list.selection()
+        selected = self.selected_components()
 
         # Get last build components for version info
         last_build_components = self.gui.last_build_data.get('components', {})
@@ -479,18 +497,22 @@ class PackBuilder:
 
         # Update label
         count = len(selected)
-        self.gui.selection_label.config(text=tr(f"Selected: {count} components"))
+        hidden = count - len(self.gui.builder_list.selection())
+        label = tr(f"Selected: {count} components")
+        if hidden:
+            label += " (" + tr("{count} hidden by filters").format(count=hidden) + ")"
+        self.gui.selection_label.config(text=label)
     
     def builder_select_all(self):
-        """Select all visible components"""
-        for item in self.gui.builder_list.get_children():
-            self.gui.builder_list.selection_add(item)
-        self.update_builder_preview()
-    
+        """Select only visible components, retaining hidden selections."""
+        self._sync_visible_selection()
+        self._selected_ids.update(self.gui.builder_list.get_children())
+        self.filter_builder_components(initial_load=True)
+
     def builder_clear_selection(self):
-        """Clear all selections"""
-        self.gui.builder_list.selection_remove(self.gui.builder_list.selection())
-        self.update_builder_preview()
+        """Explicitly clear every selection, including hidden components."""
+        self._selected_ids.clear()
+        self.filter_builder_components(initial_load=True)
 
     def load_builder_preset(self):
         """Load a named preset into the Pack Builder selection."""
@@ -509,13 +531,9 @@ class PackBuilder:
 
         self.gui.builder_search.delete(0, END)
         self.gui.builder_category_filter.set('All Categories')
-        self.filter_builder_components()
-        self.gui.builder_list.selection_remove(self.gui.builder_list.selection())
-        for comp_id in preset_components:
-            if self.gui.builder_list.exists(comp_id):
-                self.gui.builder_list.selection_add(comp_id)
-            else:
-                missing_components.append(comp_id)
+        self.gui.builder_status_filter.current(0)
+        self._selected_ids = set(preset_components) & self.gui.components_data.keys()
+        missing_components = [cid for cid in preset_components if cid not in self.gui.components_data]
 
         self.gui.manual_versions = {
             comp_id: version
@@ -523,7 +541,7 @@ class PackBuilder:
             if comp_id in self.gui.components_data
         }
         self.active_builder_preset = preset_name
-        self.filter_builder_components()
+        self.filter_builder_components(initial_load=True)
         self.update_builder_preview()
 
         message = f"Loaded preset '{preset_name}' with {len(preset_components) - len(missing_components)} components."
@@ -535,7 +553,7 @@ class PackBuilder:
     
     def show_component_details(self):
         """Show detailed component information"""
-        selected = self.gui.builder_list.selection()
+        selected = self.selected_components()
         if not selected:
             self.gui.show_custom_info("No Selection", "Please select at least one component to view details.")
             return
@@ -615,8 +633,9 @@ class PackBuilder:
         self.active_builder_preset = None
         self.gui.builder_search.delete(0, END)
         self.gui.builder_category_filter.set("All Categories")
-        self.filter_builder_components()
-        self.gui.builder_list.selection_set(tuple(lock["order"]))
+        self.gui.builder_status_filter.current(0)
+        self._selected_ids = set(lock["order"])
+        self.filter_builder_components(initial_load=True)
         self.gui.builder_lock_status.config(text=tr("Package lock loaded"))
         self.update_builder_preview()
 
@@ -627,20 +646,40 @@ class PackBuilder:
         self.gui.builder_lock_status.config(text=tr("No package lock loaded"))
         self.filter_builder_components()
 
+    def show_preflight(self):
+        """Display static local validation without changing the selection."""
+        selected = self.selected_components() if hasattr(self, "selected_components") else self.gui.builder_list.selection()
+        report = inspect_selection(self.gui.components_data, selected, lock=self.package_lock)
+        dialog = ttk.Toplevel(self.gui.root)
+        dialog.title(tr("Preflight Check"))
+        dialog.geometry("680x460")
+        dialog.transient(self.gui.root)
+        dialog.grab_set()
+        ttk.Label(dialog, text=tr("Selected components: {count}").format(count=report.selected_count),
+                  font=("TkDefaultFont", 11, "bold")).pack(anchor=W, padx=12, pady=8)
+        text = scrolledtext.ScrolledText(dialog, wrap="word")
+        text.pack(fill=BOTH, expand=True, padx=12, pady=5)
+        text.insert(END, tr("Errors") + "\n")
+        text.insert(END, "\n".join("• " + x for x in report.errors) if report.errors else tr("No local blocking errors found."))
+        text.insert(END, "\n\n" + tr("Warnings") + "\n")
+        text.insert(END, "\n".join("• " + x for x in report.warnings) if report.warnings else tr("No static destination warnings found."))
+        text.insert(END, "\n\n" + tr("Read-only local check. Remote availability, actual release compatibility and all file collisions are not verified."))
+        text.config(state=DISABLED)
+        ttk.Button(dialog, text=tr("Close"), command=dialog.destroy).pack(pady=10)
+
     def build_pack(self):
         """Build the HATS pack"""
         if self._build_busy:
             self.gui.show_custom_info("Build Busy", "Wait for the current build to finish or cancel it.")
             return
-        selected = self.gui.builder_list.selection()
+        selected = self.selected_components()
         if not selected:
             self.gui.show_custom_info("No Selection", "Please select at least one component to build.")
             return
 
-        try:
-            check_selection(self.gui.components_data, selected)
-        except SafetyError as exc:
-            self.gui.show_custom_info("Validation Error", str(exc), height=260)
+        report = inspect_selection(self.gui.components_data, selected, lock=self.package_lock)
+        if not report.ok:
+            self.show_preflight()
             return
         if self.package_lock is not None:
             try:
@@ -656,10 +695,10 @@ class PackBuilder:
         # Ask where to save - use temporary name, we'll rename after computing hash
         now = datetime.datetime.now(datetime.timezone.utc)
         date_str = now.strftime("%Y-%m-%d")
-        initial_file = f"HATS-{date_str}-building.zip"
+        initial_file = f"SwitchPack-{date_str}-building.zip"
 
         output_file = filedialog.asksaveasfilename(
-            title=tr("Save HATS Pack"),
+            title=tr("Save Pack"),
             defaultextension=".zip",
             filetypes=[("ZIP files", "*.zip"), ("All files", "*.*")],
             initialfile=initial_file
@@ -678,7 +717,7 @@ class PackBuilder:
     def fetch_github_versions(self):
         """Fetch latest versions from GitHub for components without a specific version set"""
         # Check if any components are selected
-        selected = self.gui.builder_list.selection()
+        selected = self.selected_components()
         if not selected:
             self.gui.show_custom_info("No Selection", "Please select at least one component to fetch versions.")
             return
@@ -847,7 +886,7 @@ class PackBuilder:
             if applied and not self.gui.save_components_file(candidate):
                 self.gui.show_custom_info("Fetch Failed", "Version updates were not saved.", parent=window)
                 return
-            self.update_builder_preview()
+            self.filter_builder_components()
             self.gui.show_custom_info("Fetch Complete",
                 f"Finished checking versions.\nUpdated: {applied}\nFailed: {failed_count}\nSkipped: {total_skipped + len(updates) - applied}",
                 parent=window, height=230)
@@ -863,7 +902,7 @@ class PackBuilder:
         progress_window.grab_set()
         self.gui.center_window(progress_window)
         
-        ttk.Label(progress_window, text=tr("Building HATS Pack..."),
+        ttk.Label(progress_window, text=tr("Building Pack..."),
                   font=('TkDefaultFont', 10, 'bold')).pack(pady=10)
         
         progress = ttk.Progressbar(progress_window, length=100, mode='determinate', bootstyle="success")
@@ -958,7 +997,8 @@ class PackBuilder:
         def check_cancel():
             self._check_build_cancel(cancel_event)
         check_cancel()
-        check_selection(component_snapshot, selected_ids)
+        inspect_selection(component_snapshot, selected_ids, lock=lock_snapshot,
+                          check_cancel=check_cancel).require_ok()
         recipes = recipe_snapshot(component_snapshot, selected_ids, check_cancel=check_cancel)
         if lock_snapshot is not None:
             assert_recipe(lock_snapshot, component_snapshot, selected_ids, recipes)
@@ -1158,8 +1198,8 @@ class PackBuilder:
                 safe_preset_name = self._sanitize_filename_part(preset_name)
                 if safe_preset_name:
                     preset_filename_suffix = f"-{safe_preset_name}"
-            final_base_name = f"HATS-{date_str}-{content_hash}{preset_filename_suffix}"
-            version_base_name = f"HATS-{date_str}-{content_hash}"
+            final_base_name = f"SwitchPack-{date_str}-{content_hash}{preset_filename_suffix}"
+            version_base_name = f"SwitchPack-{date_str}-{content_hash}"
 
             # Determine the final output path
             output_path = Path(output_file)
@@ -1200,7 +1240,7 @@ class PackBuilder:
                     # First line: version string as markdown header
                     preset_suffix = f" [{preset_name}]" if preset_name else ""
                     f.write(f"# {version_base_name}{preset_suffix}\n")
-                    f.write("# HATS Pack Summary\n\n")
+                    f.write("# Switch Pack Summary\n\n")
 
                     # Metadata section with markdown formatting
                     f.write(f"**Generated on:** {datetime.datetime.now(datetime.timezone.utc).strftime('%d-%m-%Y %H:%M:%S')} UTC  \n")

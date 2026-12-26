@@ -19,7 +19,8 @@ import webbrowser
 import queue
 import hashlib
 from src.network import checked_url
-from src.operations import preview_install, target_info, OperationHistory
+from src.operations import preview_install, preview_snapshot, target_info, OperationHistory
+from src.package_verify import verify_package
 from src.downloads import download_file, DownloadCancelled
 from src.i18n import tr
 from src.safety import (SafetyError, CardBackup, mount_root, card_path, manifests,
@@ -63,6 +64,7 @@ class PackManager:
             "manager_select_pack_btn": self.manager_select_pack,
             "install_btn": self.manager_install_pack,
             "preview_install_btn": self.manager_compare_pack,
+            "verify_package_btn": self.manager_verify_package,
             "manager_backup_btn": self.manager_backup_card,
             "manager_restore_btn": self.manager_restore_backup,
             "manager_installed_btn": lambda: self.manager_switch_view("installed"),
@@ -108,7 +110,13 @@ class PackManager:
     def manager_refresh(self):
         """Refresh manager view"""
         sd_path = self.gui.sd_path.get()
-        if not sd_path: return
+        if not sd_path:
+            self.manifest_data, self.trash_data = {}, {}
+            self.populate_manager_tree()
+            builder = getattr(self.gui, "builder", None)
+            if hasattr(builder, "refresh_sd_filter"):
+                builder.refresh_sd_filter()
+            return
 
         # Load both manifests
         self.load_manifests()
@@ -121,6 +129,9 @@ class PackManager:
         else:
             self.populate_manager_tree()
             self.gui.status_bar.config(text=tr(f"Loaded {len(self.manifest_data.get('components', []))} components from {sd_path}"))
+        builder = getattr(self.gui, "builder", None)
+        if hasattr(builder, "refresh_sd_filter"):
+            builder.refresh_sd_filter()
 
     def load_manifests(self):
         """Read only the selected, validated mounted card."""
@@ -207,7 +218,7 @@ class PackManager:
     def manager_select_pack(self):
         """Opens a file dialog to select a HATS pack zip file."""
         pack_file = filedialog.askopenfilename(
-            title=tr("Select HATS Pack"),
+            title=tr("Select Pack"),
             filetypes=[("ZIP files", "*.zip"), ("All files", "*.*")]
         )
         
@@ -220,6 +231,56 @@ class PackManager:
         state = NORMAL if self.gui.sd_path.get() and self.gui.pack_path.get() and not self._card_busy else DISABLED
         self.gui.install_btn.config(state=state)
         self.gui.preview_install_btn.config(state=state)
+        self.gui.verify_package_btn.config(state=NORMAL if self.gui.pack_path.get() and not self._card_busy else DISABLED)
+
+    def manager_verify_package(self):
+        """Verify the selected ZIP without accessing or selecting an SD card."""
+        if self._card_busy or not self.gui.pack_path.get():
+            return
+        pack = Path(self.gui.pack_path.get()).expanduser()
+        self._card_busy = True
+        self.update_install_button_state()
+        window = ttk.Toplevel(self.gui.root)
+        window.title(tr("Verify Package"))
+        window.geometry("540x210")
+        window.transient(self.gui.root)
+        window.grab_set()
+        cancelled = threading.Event()
+        ttk.Label(window, text=tr("Checking package integrity...")).pack(pady=15)
+        bar = ttk.Progressbar(window, mode="indeterminate")
+        bar.pack(fill=X, padx=15, pady=8)
+        bar.start()
+        cancel = ttk.Button(window, text=tr("Cancel"), command=cancelled.set, bootstyle="warning")
+        cancel.pack(pady=8)
+        window.protocol("WM_DELETE_WINDOW", cancelled.set)
+        def check_cancel():
+            if cancelled.is_set():
+                raise SafetyError("Package verification cancelled.")
+        def worker():
+            try:
+                result = verify_package(pack, check_cancel=check_cancel)
+            except Exception as exc:
+                self.gui.post_ui(0, finish, None, str(exc))
+            else:
+                self.gui.post_ui(0, finish, result, None)
+        def finish(result, error):
+            bar.stop()
+            window.destroy()
+            self._card_busy = False
+            self.update_install_button_state()
+            if cancelled.is_set():
+                self.gui.show_custom_info("Verify Package", tr("Package verification cancelled."))
+            elif error:
+                self.gui.show_custom_info("Package verification failed", error, width=600)
+            else:
+                status = tr("Package integrity verified") if result["status"] == "verified" else tr("Package integrity unverifiable")
+                message = (f"{status}\n{tr('Files')}: {result['file_count']} | {self.format_size(result['total_bytes'])}\n"
+                           f"{tr('Content SHA-256')}: {result['content_sha256'] or '-'}\n"
+                           f"{tr('Package lock verified')}: {tr('Yes') if result['lock_verified'] else tr('No')}\n\n"
+                           + "\n".join(tr(warning) for warning in result["warnings"]))
+                self.gui.show_custom_info("Verify Package", message, width=720, height=360)
+        self.gui.center_window(window)
+        threading.Thread(target=worker, daemon=False).start()
 
     def manager_compare_pack(self):
         self._inspect_pack(allow_install=False)
@@ -234,7 +295,7 @@ class PackManager:
             store = self._store()
             pack = Path(self.gui.pack_path.get()).expanduser()
             if (Path.cwd() / "downloads" / "firmware").resolve() in pack.resolve().parents:
-                raise SafetyError(tr("Firmware files cannot be installed as a HATS pack."))
+                raise SafetyError(tr("Firmware files cannot be installed as a homebrew pack."))
         except (OSError, ValueError) as exc:
             self.gui.show_custom_info("Install refused", str(exc)); return
         self._card_busy = True
@@ -263,7 +324,7 @@ class PackManager:
     @staticmethod
     def _snapshot(result):
         # Free-space counts naturally change; can_install is rechecked separately.
-        return tuple(result[key] for key in ("added","changed","unchanged","removed","versions","conflicts","protected"))
+        return preview_snapshot(result)
 
     def _show_preview(self, store, pack, result, allow_install):
         window=ttk.Toplevel(self.gui.root)
@@ -274,6 +335,11 @@ class PackManager:
               f"{tr('Required')}: {self.format_size(result['required_bytes'])} | "
               f"{tr('Backup')}: {self.format_size(result['backup_bytes'])}\n"
               + " | ".join(f"{tr(key.title())}: {len(result[key])}" for key in ("added","changed","unchanged","removed")))
+        verification = result["verification"]
+        verification_status = {"verified": "Package integrity verified",
+                               "unverifiable": "Package integrity unverifiable",
+                               "invalid": "Package verification failed"}[verification["status"]]
+        text += "\n" + tr(verification_status)
         ttk.Label(window,text=text,wraplength=770,justify=LEFT).pack(fill=X,padx=12,pady=8)
         box=scrolledtext.ScrolledText(window,wrap="word",height=20);box.pack(fill=BOTH,expand=True,padx=12,pady=6)
         for v in result["versions"]:
@@ -293,12 +359,9 @@ class PackManager:
             def action(log):
                 # Reject a replaced archive or changed card/files before any write.
                 store.check()
-                latest=preview_install(store.root,pack,backup_storage=store.storage)
-                if not latest["can_install"] or self._snapshot(latest)!=self._snapshot(result):
-                    raise SafetyError("The pack or card changed since preview. Compare again.")
-                backup=store.install(pack,log)
+                backup=store.install(pack,log,expected_snapshot=self._snapshot(result))
                 return f"Installation successful. Recovery backup: {backup}"
-            self._run_card_task("Install HATS Pack",action,"install",len(result["added"])+len(result["changed"]))
+            self._run_card_task("Install Pack",action,"install",len(result["added"])+len(result["changed"]))
         ttk.Button(window,text=tr("Close"),command=window.destroy).pack(side=RIGHT,padx=12,pady=10)
         if allow_install:
             ttk.Button(window,text=tr("Install with backup"),command=install,bootstyle="warning",state=NORMAL if result["can_install"] else DISABLED).pack(side=LEFT,padx=12,pady=10)
